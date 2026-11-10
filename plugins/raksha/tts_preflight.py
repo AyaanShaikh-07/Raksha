@@ -7,7 +7,7 @@ Dry run (default, no network, no credits):
 One controlled live request (consumes credits; needs explicit opt-in on BOTH flags):
     RAKSHA_LIVE_SPEECH=1 python -m plugins.raksha.tts_preflight --send --out /path/to/out.wav
 
-The API key value is never printed; only its source (env var name or key file) is shown.
+The API key value is never printed; only its source (the environment variable name) is shown.
 """
 from __future__ import annotations
 
