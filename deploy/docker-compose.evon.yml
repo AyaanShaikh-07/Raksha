@@ -1,0 +1,35 @@
+# Cloud GPU Deployment for Gnani Evon v3.3 (30B-A3B Hybrid Mamba-Transformer MoE)
+# Repository: https://huggingface.co/gnani/gnani-evon-v3.3-30B-A3B
+# Requires: 1x NVIDIA A100-80GB / H100-80GB / H200 (or 2x A100-40GB / L40S-48GB with --tensor-parallel-size 2)
+# Usage on Cloud GPU Host:
+#   export HF_TOKEN=your_huggingface_token
+#   docker compose -f deploy/docker-compose.evon.yml up -d
+
+services:
+  evon-vllm:
+    image: vllm/vllm-openai:latest
+    container_name: raksha-evon-vllm
+    restart: unless-stopped
+    environment:
+      - HF_TOKEN=${HF_TOKEN}
+      - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command: >
+      --model gnani/gnani-evon-v3.3-30B-A3B
+      --host 0.0.0.0
+      --port 8000
+      --dtype bfloat16
+      --max-model-len 8192
+      --gpu-memory-utilization 0.92
+      --trust-remote-code

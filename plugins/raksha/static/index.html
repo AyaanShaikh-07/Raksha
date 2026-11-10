@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raksha — Multilingual Emergency Triage & Communication (Simulation)</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="/raksha/assets/route_map.js"></script>
+<style>
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --ink: #16181d; --muted: #5d6470; --line: #e1e4e9;
+  --accent: #1f5fd6; --police: #2f5fd0; --med: #c0392b; --fire: #d0680a; --ok: #1e7f3a;
+  --warn-bg: #fff3d1; --warn-ink: #6b4300; --crit: #b3261e; --chip: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115; --panel: #171a21; --ink: #e8eaed; --muted: #9aa3ae; --line: #2a2f39;
+    --accent: #6ea8ff; --police: #7b9cff; --med: #ff7b6e; --fire: #ffa24d; --ok: #5dd27a;
+    --warn-bg: #3a2e10; --warn-ink: #ffd37a; --crit: #ff6b60; --chip: #222733;
+  }
+}
+:root[data-theme="dark"], body.discreet-mode {
+  --bg: #0b0c0e; --panel: #12141a; --ink: #c8ccd4; --muted: #78808c; --line: #222630;
+  --accent: #4b7bec; --police: #5b7cfa; --med: #e0564b; --fire: #e67e22; --ok: #38ada9;
+  --warn-bg: #251e0d; --warn-ink: #d4b263; --crit: #eb4d4b; --chip: #1b1f29;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Kannada", sans-serif; }
+.banner { background: var(--warn-bg); color: var(--warn-ink); padding: 10px 16px; font-weight: 700; text-align: center; border-bottom: 1px solid var(--line); }
+.banner small { display: block; font-weight: 400; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 4px; max-width: 1240px; margin: 0 auto; flex-wrap: wrap; }
+header .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+header h1 { margin: 0; font-size: 20px; }
+header .sub { color: var(--muted); font-size: 13px; }
+.nav-links { display: flex; gap: 8px; align-items: center; }
+.nav-links a { text-decoration: none; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--accent); }
+main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 14px; padding: 12px 16px 24px; max-width: 1240px; margin: 0 auto; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+body.discreet-mode .hide-discreet { display: none !important; }
+body.discreet-mode main { grid-template-columns: minmax(0, 680px); justify-content: center; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.card h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+button { font: inherit; border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { color: var(--crit); }
+button.active-mode { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.on { outline: 2px solid var(--crit); }
+input[type=text] { font: inherit; flex: 1 1 200px; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+select { font: inherit; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+label { font-size: 13px; color: var(--muted); display: inline-flex; gap: 5px; align-items: center; }
+.keypad button { min-width: 92px; font-weight: 600; }
+.k1 { color: var(--police); } .k2 { color: var(--med); } .k3 { color: var(--fire); }
+#transcript { height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.msg { padding: 7px 10px; border-radius: 8px; max-width: 92%; overflow-wrap: anywhere; }
+.msg.caller { align-self: flex-end; background: var(--chip); }
+.msg.bot { align-self: flex-start; border: 1px solid var(--line); }
+.msg.sys { align-self: center; color: var(--muted); font-size: 12px; }
+#interim { color: var(--muted); font-style: italic; min-height: 1.2em; font-size: 13px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; min-width: 0; }
+.stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+.stat .v { font-weight: 600; overflow-wrap: anywhere; }
+.risk-critical { color: var(--crit); } .risk-high { color: var(--fire); } .risk-medium { color: var(--accent); } .risk-low { color: var(--ok); }
+.svc { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.svc:last-child { border-bottom: 0; }
+.ext { font-weight: 700; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; flex: none; }
+.ext.e1 { background: var(--police); } .ext.e2 { background: var(--med); } .ext.e3 { background: var(--fire); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--chip); border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+.chip.warn { background: var(--warn-bg); color: var(--warn-ink); font-weight: 600; }
+.human { color: var(--crit); font-weight: 700; margin: 6px 0 0; }
+.dup-alert { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+.list-sm { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.list-sm li { margin-bottom: 4px; }
+#map svg { width: 100%; height: auto; display: block; }
+#map .leaflet-host, #respMap .leaflet-host { height: 360px; border-radius: 8px; border: 1px solid var(--line); }
+.rk-icon { background: none; border: 0; }
+.rk-straight-tip { background: #fff; color: #3c4043; border: 1px solid #5f6368; font-weight: 600; box-shadow: none; }
+.route-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 6px; }
+.route-controls select { max-width: 100%; min-width: 0; flex: 1 1 220px; }
+.route-sum { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.route-main { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.route-time { font-size: 20px; font-weight: 700; color: #188038; }
+.route-dist { color: var(--muted); font-weight: 600; }
+.route-dist-fallback { font-size: 16px; font-weight: 700; }
+.route-dest { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.route-dest-name { font-weight: 700; }
+.route-note { font-size: 12px; margin-top: 2px; }
+.route-fallback, .route-unavail { background: var(--warn-bg); color: var(--warn-ink); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; max-height: 280px; overflow: auto; }
+.muted { color: var(--muted); font-size: 13px; }
+footer { max-width: 1240px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="banner" role="alert">Simulation: not connected to real emergency services
+  <small>Extensions 1 / 2 / 3 are simulated. This prototype never calls 112, 108, 100, 101 or 911. In a real emergency, call 112.</small>
+</div>
+<header>
+  <div class="brand">
+    <h1>Raksha</h1>
+    <span class="sub">Multilingual Emergency Communication & Triage Platform (EN · HI · KN)</span>
+  </div>
+  <div class="nav-links">
+    <a href="/raksha/responder" target="_blank" rel="noopener">🛡️ Open Responder & Analytics Dashboard ↗</a>
+  </div>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>
+        <span>Communication Mode & Call Controls</span>
+        <span id="incIdBadge" class="chip">No active session</span>
+      </h2>
+      <div class="row" role="group" aria-label="Interaction Mode">
+        <button id="modeVoice" class="active-mode" type="button">🎙️ Voice Mode (Prisma + Timbre)</button>
+        <button id="modeText" type="button">💬 Text Mode (No Mic Needed)</button>
+        <button id="modeDiscreet" type="button">🕶️ Discreet Text Mode (Silent)</button>
+      </div>
+      <div class="row">
+        <button class="primary" id="btnStart">Start session</button>
+        <button id="btnEnd" disabled>Caller hangs up</button>
+        <button id="btnDrop" disabled>Simulate drop</button>
+        <button id="btnHuman" class="danger" disabled>Human takes over</button>
+      </div>
+      <div class="row">
+        <label>Language <select id="lang"><option value="en-IN">English (en-IN)</option><option value="hi-IN">हिन्दी (hi-IN)</option><option value="kn-IN">ಕನ್ನಡ (kn-IN)</option></select></label>
+        <label><input type="checkbox" id="demoLoc" checked> Demo location (Mysuru)</label>
+        <label><input type="checkbox" id="denyGps"> Deny GPS</label>
+        <label id="ttsWrap"><input type="checkbox" id="tts" checked> Speak replies</label>
+        <span id="voiceProvider" class="muted" role="status" aria-live="polite">Voice: checking…</span>
+      </div>
+      <div class="row hide-discreet">
+        <button type="button" id="btnUseCurrentLoc" title="Request browser Geolocation permission for your real current location">📍 Use my current location (Browser GPS)</button>
+        <button type="button" id="btnRefreshLoc" disabled title="Re-acquire current location">↻ Refresh location</button>
+        <button type="button" id="btnRefreshFacilities" disabled title="Query OpenStreetMap Overpass & OSRM for real nearby facilities">🏥 Refresh nearby facilities (OSM)</button>
+        <label>Radius <select id="facilityRadius"><option value="5">5 km</option><option value="10" selected>10 km</option><option value="15">15 km</option><option value="25">25 km</option></select></label>
+      </div>
+      <div class="row hide-discreet" id="manualLocRow">
+        <input type="text" id="manualLocInput" placeholder="Manual location fallback (if GPS denied): landmark, area, or road…">
+        <button type="button" id="btnManualLoc" disabled>Set Manual Location</button>
+      </div>
+      <p class="muted hide-discreet" id="locPrivacyNote" style="margin:2px 0 8px;font-size:12px">
+        🔒 <strong>Location Privacy & External Service Disclosure:</strong> Browser GPS is requested only after explicit permission and used to find nearby facilities. Precise coordinates are held in active session memory only (never stored in SQLite, logs, analytics, exports, or GitHub). Clicking <em>"Refresh nearby facilities (OSM)"</em> or <em>"Use my current location"</em> sends active coordinates to OpenStreetMap (Overpass API) and OSRM public routing servers to calculate real-world distances and road routes. The map loads OpenStreetMap tiles for the area shown, which reveals that approximate area to the tile server. Routes are informational only: no facility is contacted.
+      </p>
+      <div class="row" id="voiceControlsRow">
+        <button id="mic" disabled title="Browser speech recognition">🎤 Talk</button>
+        <button id="micWav" disabled title="Record 16kHz WAV for Gnani Prisma STT">🎙️ Record WAV (Prisma)</button>
+        <button id="btnSilence" disabled title="Caller says nothing">Silence</button>
+      </div>
+      <div class="row">
+        <input type="text" id="say" placeholder="Type message in English, हिन्दी, ಕನ್ನಡ, or Romanized…" disabled>
+        <button id="btnSend" class="primary" disabled>Send</button>
+      </div>
+      <div class="row" id="discreetQuickRow" hidden>
+        <span class="muted">Quick silent replies:</span>
+        <button type="button" class="qreply" data-t="yes" disabled>Yes / हाँ / ಹೌದು</button>
+        <button type="button" class="qreply" data-t="no" disabled>No / नहीं / ಇಲ್ಲ</button>
+        <button type="button" class="qreply" data-t="someone is following me" disabled>Following me</button>
+        <button type="button" class="qreply" data-t="I am hiding, cannot speak" disabled>Hiding / Can't speak</button>
+        <button type="button" class="qreply" data-t="I reached a safe place with people" disabled>Reached safe place</button>
+      </div>
+      <div class="row hide-discreet">
+        <label><input type="checkbox" id="whisper"> Whispering</label>
+        <label>STT confidence <input type="range" id="conf" min="0" max="1" step="0.05" value="1"> <span id="confVal">1.00</span></label>
+      </div>
+      <div class="row keypad">
+        <button class="k1" data-k="1" disabled>1 · Police (Sim)</button>
+        <button class="k2" data-k="2" disabled>2 · Ambulance (Sim)</button>
+        <button class="k3" data-k="3" disabled>3 · Fire (Sim)</button>
+      </div>
+      <div id="interim"></div>
+    </section>
+
+    <section class="card">
+      <h2>Live Conversation Transcript</h2>
+      <div id="transcript" aria-live="polite"></div>
+    </section>
+
+    <section class="card hide-discreet">
+      <h2>Demo Scenarios</h2>
+      <div class="row" id="demos"></div>
+      <p class="muted" id="engineNote"></p>
+      <p id="staleWarn" class="human" hidden></p>
+    </section>
+  </div>
+
+  <div class="col hide-discreet">
+    <section class="card">
+      <h2>
+        <span>Intelligent Triage & Confidence</span>
+        <span id="reviewBadge" class="chip">ai_triaged</span>
+      </h2>
+      <div class="grid2">
+        <div class="stat"><div class="k">Category / Situation</div><div class="v" id="situation">–</div></div>
+        <div class="stat"><div class="k">Severity / Risk</div><div class="v" id="risk">–</div></div>
+        <div class="stat"><div class="k">Caller Tone</div><div class="v" id="tone">–</div></div>
+        <div class="stat"><div class="k">Language</div><div class="v" id="language">–</div></div>
+        <div class="stat"><div class="k">Classification Conf.</div><div class="v" id="classConf">–</div></div>
+        <div class="stat"><div class="k">Mode</div><div class="v" id="modeStat">voice</div></div>
+      </div>
+      <p id="human" class="human" hidden>⚠️ Needs human dispatcher — Human takeover recommended</p>
+      <div id="firstAidBanner" class="dup-alert" hidden></div>
+      <div id="dupAlert" class="dup-alert" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>Simulated Department Routing (Not Connected to Real Emergency Services)</h2>
+      <div id="services"><p class="muted">None routed yet</p></div>
+    </section>
+
+    <section class="card">
+      <h2>Structured Evidence & Unknown Fields (Never Invented)</h2>
+      <div class="grid2">
+        <div class="stat"><div class="k">Reported Injuries</div><div class="v" id="injuries">None reported</div></div>
+        <div class="stat"><div class="k">Reported Threats</div><div class="v" id="threats">None reported</div></div>
+        <div class="stat"><div class="k">Unknown Fields</div><div class="v" id="unknownFields">–</div></div>
+        <div class="stat"><div class="k">Uncertainty Reasons</div><div class="v" id="uncertainty">None</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Location & Map (Caller + Real Facilities + Simulated Stations)</span>
+        <span id="locModeBadge" class="chip">unknown</span>
+      </h2>
+      <div class="grid2">
+        <div class="stat"><div class="k">Location Mode</div><div class="v" id="locSource">–</div></div>
+        <div class="stat"><div class="k">GPS Accuracy / Conf.</div><div class="v" id="locConf">–</div></div>
+        <div class="stat"><div class="k">Nearest Verified Real Police (OSM)</div><div class="v" id="locRealPolice">Not queried yet</div></div>
+        <div class="stat"><div class="k">Simulated Demo Station (Prototype Only)</div><div class="v" id="locStation">–</div></div>
+      </div>
+      <p id="locDisplay" class="muted" style="margin:6px 0"></p>
+      <div id="destPanel"></div>
+      <div class="route-controls">
+        <label for="routeDest" class="muted">Route to any verified real facility:</label>
+        <select id="routeDest" disabled><option value="">No verified facilities yet</option></select>
+        <button id="btnRoute" type="button" disabled>🧭 Show road route</button>
+      </div>
+      <div id="routeSummary"></div>
+      <div id="map"></div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Real-World Nearby Emergency Facilities (OpenStreetMap + OSRM)</span>
+        <span id="osmMetaBadge" class="chip">Not queried yet</span>
+      </h2>
+      <p class="muted" style="margin:0 0 6px;font-size:12px">
+        ⚠️ <strong>Unverified Directory Notice:</strong> Facility listings come from OpenStreetMap public data. Operating status, emergency room capacity, and dispatch availability are <strong>UNVERIFIED</strong>. No facility is contacted. Straight-line (Haversine) and road (OSRM) distances are shown separately.
+      </p>
+      <div id="realFacilitiesBox"><p class="muted">Click "📍 Use my current location" or "🏥 Refresh nearby facilities (OSM)" during a session to discover real nearby hospitals/clinics, police stations, and fire stations.</p></div>
+    </section>
+
+    <section class="card">
+      <h2>Dynamic Priority Reassessment & Timeline</h2>
+      <div id="priorityChanges" class="muted">No priority changes yet.</div>
+      <details style="margin-top:8px"><summary class="muted">Incident Timeline (<span id="timelineCount">0</span> events)</summary>
+        <ul id="timelineList" class="list-sm"></ul>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Handover Summary & Export</span>
+        <span>
+          <button id="btnExportMd" type="button" disabled style="padding:3px 8px;font-size:12px">Export .MD</button>
+          <button id="btnExportJson" type="button" disabled style="padding:3px 8px;font-size:12px">Export .JSON</button>
+        </span>
+      </h2>
+      <p id="summary" class="muted">Appears once a service is connected.</p>
+      <div class="chips" id="flags" style="margin-top:6px"></div>
+    </section>
+
+    <section class="card">
+      <details><summary class="muted">Turn & Structured Incident JSON</summary><pre id="json"></pre></details>
+    </section>
+  </div>
+</main>
+<footer>Privacy: location and audio are used only during the live call. Nothing is stored or logged after it ends (a dropped call keeps a rounded last location for 30 minutes so a dispatcher can call back). First-aid lines are scripted drafts pending official protocol review.</footer>
+
+<script>
+(() => {
+  const BASE = "/raksha";
+  const DEMO_GPS = { lat: 12.3071, lng: 76.6540, accuracy: 18, is_demo: true };
+  const $ = (id) => document.getElementById(id);
+  const LANG_TTS = { en: "en-IN", hi: "hi-IN", kn: "kn-IN" };
+  let callId = null, rec = null, lastOut = null, cfg = null;
+  let currentMode = "voice";
+  let wavRecording = false, audioCtx = null, mediaStream = null, processor = null, wavChunks = [];
+  let activeAudio = null;
+
+  async function api(path, body) {
+    const r = await fetch(BASE + path, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) throw new Error(r.status + " " + (await r.text()));
+    return r.json();
+  }
+
+  function setModeUI(mode) {
+    currentMode = mode;
+    $("modeVoice").classList.toggle("active-mode", mode === "voice");
+    $("modeText").classList.toggle("active-mode", mode === "text");
+    $("modeDiscreet").classList.toggle("active-mode", mode === "discreet");
+    document.body.classList.toggle("discreet-mode", mode === "discreet");
+    $("voiceControlsRow").hidden = (mode !== "voice");
+    $("discreetQuickRow").hidden = (mode !== "discreet");
+    if (mode === "text" || mode === "discreet") {
+      $("tts").checked = false;
+      if (speechSynthesis) speechSynthesis.cancel();
+      if (activeAudio) { try { activeAudio.pause(); } catch (e) {} }
+    } else {
+      $("tts").checked = true;
+    }
+    $("modeStat").textContent = mode;
+  }
+
+  $("modeVoice").onclick = () => setModeUI("voice");
+  $("modeText").onclick = () => setModeUI("text");
+  $("modeDiscreet").onclick = () => setModeUI("discreet");
+
+  function addMsg(kind, text) {
+    const d = document.createElement("div");
+    d.className = "msg " + kind;
+    d.textContent = text;
+    $("transcript").appendChild(d);
+    $("transcript").scrollTop = $("transcript").scrollHeight;
+  }
+
+  function setLive(on) {
+    ["btnEnd", "btnDrop", "btnHuman", "mic", "micWav", "say", "btnSend", "btnSilence", "btnExportMd", "btnExportJson", "btnRefreshLoc", "btnRefreshFacilities", "btnManualLoc"].forEach((id) => {
+      if ($(id)) $(id).disabled = !on;
+    });
+    document.querySelectorAll(".keypad button, .qreply").forEach((b) => (b.disabled = !on));
+  }
+
+  function playWavUrl(url) {
+    return new Promise((resolve) => {
+      try {
+        if (activeAudio) { try { activeAudio.pause(); } catch (e) {} activeAudio = null; }
+        const a = new Audio(url);
+        activeAudio = a;
+        a.onended = a.onerror = () => resolve();
+        a.play().catch(() => resolve());
+        setTimeout(resolve, 20000);
+      } catch (e) { resolve(); }
+    });
+  }
+
+  // Shows which engine actually spoke the last reply. Browser speech is never used silently.
+  let lastVoiceLabel = "";
+  function setVoiceProvider(label, isFallback) {
+    const el = $("voiceProvider");
+    el.textContent = "Voice: " + label;
+    el.style.color = isFallback ? "var(--warn-ink)" : "";
+    el.style.fontWeight = isFallback ? "700" : "";
+  }
+  function noteFallback(reason) {
+    const label = `Browser speech (fallback — ${reason})`;
+    setVoiceProvider(label, true);
+    if (label !== lastVoiceLabel) addMsg("sys", `TTS: using browser speech fallback, not Gnani Timbre. Reason: ${reason}`);
+    lastVoiceLabel = label;
+  }
+
+  async function speak(text, lang, ttsMeta) {
+    if (!text || !$("tts").checked || currentMode !== "voice") return;
+    const timbreLabel = `Gnani Timbre ${(cfg && cfg.tts && cfg.tts.model) || "timbre-v2.5"} (voice ${(cfg && cfg.tts && cfg.tts.voice) || "Kavin"})`;
+    if (ttsMeta && ttsMeta.available && ttsMeta.audio_url) {
+      setVoiceProvider(timbreLabel, false); lastVoiceLabel = timbreLabel;
+      await playWavUrl(ttsMeta.audio_url);
+      return;
+    }
+    let reason = (ttsMeta && ttsMeta.fallback_reason) || (cfg && cfg.tts && cfg.tts.fallback_reason) || "Gnani Timbre status unknown";
+    if (cfg && cfg.tts && cfg.tts.active_provider === "gnani-timbre") {
+      try {
+        const r = await fetch(BASE + "/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, language: LANG_TTS[lang] || "en-IN", voice: cfg.tts.voice || "Kavin" }),
+        });
+        if (r.ok) {
+          const blob = await r.blob();
+          setVoiceProvider(timbreLabel, false); lastVoiceLabel = timbreLabel;
+          await playWavUrl(URL.createObjectURL(blob));
+          return;
+        }
+        let detail = "";
+        try { detail = (await r.json()).detail || ""; } catch (e) {}
+        reason = `Gnani Timbre request failed: HTTP ${r.status}${detail ? " — " + detail : ""}`;
+      } catch (e) {
+        reason = `Gnani Timbre request failed: ${e && e.name ? e.name : "network error"}`;
+      }
+    }
+    noteFallback(reason);
+    return new Promise((resolve) => {
+      if (!("speechSynthesis" in window)) return resolve();
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = LANG_TTS[lang] || "en-IN";
+      const v = speechSynthesis.getVoices().find((x) => x.lang === u.lang);
+      if (v) u.voice = v;
+      u.rate = 0.92;
+      u.onend = u.onerror = () => resolve();
+      speechSynthesis.speak(u);
+      setTimeout(resolve, 20000);
+    });
+  }
+
+  function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  function render(out) {
+    lastOut = out;
+    const inc = out.incident || {};
+    $("incIdBadge").textContent = out.incident_id ? `${out.incident_id} (${out.mode || currentMode})` : out.call_id;
+    $("reviewBadge").textContent = out.human_review_status || "ai_triaged";
+    $("situation").textContent = (inc.category ? inc.category + " · " : "") + out.situation.replaceAll("_", " ");
+    $("risk").textContent = out.risk_level;
+    $("risk").className = "v risk-" + out.risk_level;
+    $("tone").textContent = out.caller_tone;
+    $("language").textContent = `${out.detected_language} → reply ${out.reply_language}`;
+    $("classConf").textContent = out.classification_confidence !== undefined
+      ? `${Math.round(out.classification_confidence * 100)}% (${out.classification_source || "rules"})`
+      : "–";
+    $("modeStat").textContent = out.mode || currentMode;
+    $("human").hidden = !out.needs_human;
+    $("firstAidBanner").hidden = !out.first_aid_active;
+    if (out.first_aid_disclaimer) $("firstAidBanner").textContent = `⚠️ ${out.first_aid_disclaimer}`;
+
+    const dup = out.duplicate_flag || {};
+    if (dup.possible_duplicate) {
+      $("dupAlert").hidden = false;
+      $("dupAlert").textContent = `⚠️ ${dup.reason} — Flagged for human review (not auto-merged).`;
+    } else {
+      $("dupAlert").hidden = true;
+    }
+
+    $("services").innerHTML = out.services.length
+      ? out.services.map((s) => `<div class="svc"><div class="ext e${s.extension}">${s.extension}</div><div><strong>${esc(s.name)}</strong><br><span class="muted">Priority ${s.priority} · ${esc(s.status)} (simulated — not connected to real emergency services)${s.new_this_turn ? " · new" : ""}</span></div></div>`).join("")
+      : '<p class="muted">None yet</p>';
+
+    $("injuries").textContent = (inc.injuries && inc.injuries.length) ? inc.injuries.join(", ") : "None reported";
+    $("threats").textContent = (inc.threats && inc.threats.length) ? inc.threats.join(", ") : "None reported";
+    $("unknownFields").textContent = (out.unknown_fields && out.unknown_fields.length) ? out.unknown_fields.join(", ") : "None";
+    $("uncertainty").textContent = (out.uncertainty_reasons && out.uncertainty_reasons.length) ? out.uncertainty_reasons.join(", ") : "None";
+
+    const L = out.location || {};
+    $("locSource").textContent = (L.source || "unknown") + (L.for === "incident" ? " (incident)" : "");
+    $("locConf").textContent = L.confidence || "none";
+    const modeLabels = {
+      real_gps: "Real Browser GPS",
+      demo_location: "Demo Location (Mysuru)",
+      manual: "Manual Entry",
+      landmark: "Spoken Landmark",
+      area: "Approximate Area",
+      denied: "GPS Denied",
+      unknown: "Unknown"
+    };
+    $("locModeBadge").textContent = modeLabels[L.location_mode] || L.location_mode || "Unknown";
+    $("locModeBadge").style.color = L.location_mode === "real_gps" ? "var(--ok)" : (L.location_mode === "demo_location" ? "var(--warn)" : "var(--ink)");
+    if (L.nearest_real_police) {
+      const rp = L.nearest_real_police;
+      const rpDistM = rp.straight_line_m != null ? ` (${rp.straight_line_m} m)` : "";
+      const rpStatus = (L.facilities_stale || rp.potentially_outdated || L.real_facility_lookup_status === "potentially_outdated")
+        ? "potentially_outdated"
+        : (rp.lookup_status || L.real_facility_lookup_status || "verified_osm");
+      $("locRealPolice").textContent = `${rp.name} [${rp.subcategory || rp.category}] · ${rp.straight_line_km} km${rpDistM} · ${rp.data_source || L.real_facility_data_source || "OpenStreetMap"} · status: ${rpStatus}`;
+    } else if (L.real_facility_lookup_status === "error") {
+      $("locRealPolice").textContent = "Lookup error — no real police station verified (simulated station never substituted)";
+    } else if (L.real_facility_lookup_status === "verified_live" || L.real_facility_lookup_status === "potentially_outdated") {
+      $("locRealPolice").textContent = "None verified in OpenStreetMap within radius (simulated station never substituted)";
+    } else {
+      $("locRealPolice").textContent = "Not queried yet";
+    }
+    $("locStation").textContent = L.nearest_station ? `[SIMULATED DEMO] ${L.nearest_station} · ${L.distance_km} km (prototype only — not a real facility)` : "–";
+    $("locDisplay").textContent = L.display || "";
+
+    renderRealFacilities(out.nearby_facilities);
+
+    const prio = out.priority_changes || [];
+    $("priorityChanges").innerHTML = prio.length
+      ? `<ul class="list-sm">${prio.map((p) => `<li><strong>Turn ${p.turn}:</strong> ${esc(p.explanation)}</li>`).join("")}</ul>`
+      : '<span class="muted">No priority changes yet.</span>';
+
+    const tl = inc.timeline || [];
+    $("timelineCount").textContent = tl.length;
+    $("timelineList").innerHTML = tl.map((ev) => `<li>[T${ev.turn}] <strong>${esc(ev.event)}</strong>: ${esc(ev.detail)}</li>`).join("");
+
+    $("flags").innerHTML = out.flags.length ? out.flags.map((f) => `<span class="chip">${esc(f)}</span>`).join("") : '<span class="muted">none</span>';
+    $("summary").textContent = out.handover_summary || "Appears once a service is connected.";
+    // Redact raw caller coordinates from the caller screen JSON preview (shown only in Responder view)
+    const redactedOut = JSON.parse(JSON.stringify(out));
+    if (redactedOut.map && redactedOut.map.center) {
+      delete redactedOut.map.center.lat;
+      delete redactedOut.map.center.lng;
+    }
+    if (redactedOut.map && redactedOut.map.route && redactedOut.map.route.geometry) {
+      redactedOut.map.route.geometry = `[${redactedOut.map.route.geometry.length} road points redacted]`;
+    }
+    $("json").textContent = JSON.stringify(redactedOut, null, 2);
+    drawMap(out.map, out);
+  }
+
+  function renderRealFacilities(nf) {
+    const box = $("realFacilitiesBox");
+    const badge = $("osmMetaBadge");
+    if (!nf) {
+      badge.textContent = "Not queried yet";
+      box.innerHTML = 'Click <strong>🏥 Refresh nearby facilities (OSM)</strong> or <strong>📍 Use my current location</strong> during an active session to query OpenStreetMap Overpass &amp; OSRM.';
+      return;
+    }
+    const isStale = Boolean(nf.stale || nf.potentially_outdated || nf.status === "stale");
+    const lookupStatusLabel = isStale ? "potentially_outdated" : (nf.lookup_status || nf.status || "unknown");
+    badge.textContent = `${nf.source || "OpenStreetMap"} · ${lookupStatusLabel} · ${nf.retrieved_at || ""}`;
+    if (nf.status === "error") {
+      let errHtml = `<div class="alert warn"><strong>Facility lookup error (${esc(nf.error_code || "ERROR")}):</strong> ${esc(nf.error || "Service unavailable.")}<br><span class="muted">Lookup status: <code>${esc(lookupStatusLabel)}</code> · Data source: <code>${esc(nf.source || "OpenStreetMap")}</code>. Simulated demo stations are kept separate and are never shown as real facilities.</span></div>`;
+      if (nf.nr_police_station_status && nf.nr_police_station_status.message) {
+        errHtml += `<div class="alert warn" style="margin-top:6px;">ℹ️ <strong>N.R. Police Station Status:</strong> ${esc(nf.nr_police_station_status.message)}</div>`;
+      }
+      box.innerHTML = errHtml;
+      return;
+    }
+    let html = "";
+    if (isStale) {
+      html += `<div class="alert warn" style="margin-bottom:8px;">⚠️ <strong>Potentially Outdated Facility Results (Preserved from Last Successful Lookup):</strong> ${esc(nf.stale_notice || nf.error || "Latest refresh failed; showing last verified OpenStreetMap facilities.")}</div>`;
+    }
+    if (nf.radius_expanded && nf.expansion_notice) {
+      html += `<div class="alert warn" style="margin-bottom:8px;">⚠️ ${esc(nf.expansion_notice)}</div>`;
+    }
+    if (nf.nr_police_station_status && nf.nr_police_station_status.message) {
+      const nr = nf.nr_police_station_status;
+      html += `<div class="alert ${nr.found_in_osm ? "" : "warn"}" style="margin-bottom:8px;">🚓 <strong>N.R. Police Station Lookup (${esc(nr.status)}):</strong> ${esc(nr.message)}</div>`;
+    }
+    const cats = [
+      { key: "police", label: "🚓 Nearest Verified Real Police Station", color: "var(--police)" },
+      { key: "hospital", label: "🏥 Nearest Verified Real Hospital / Clinic", color: "var(--med)" },
+      { key: "fire", label: "🚒 Nearest Verified Real Fire Station", color: "var(--fire)" },
+    ];
+    const nearest = nf.nearest_by_category || {};
+    const anyFound = (nf.facilities && nf.facilities.length > 0);
+    if (!anyFound) {
+      html += `<p class="muted">No real facilities found within ${nf.search_radius_km || 10} km in OpenStreetMap (status: <code>${esc(lookupStatusLabel)}</code>). No facilities were fabricated and simulated stations were not substituted.</p>`;
+    } else {
+      html += `<div style="display:grid;gap:6px;margin-bottom:8px;">`;
+      for (const c of cats) {
+        const f = nearest[c.key];
+        if (!f) {
+          html += `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:6px;"><strong style="color:${c.color}">${c.label}:</strong> <span class="muted">None verified in OpenStreetMap within ${nf.search_radius_km} km (simulated demo station not substituted)</span></div>`;
+        } else {
+          const distM = f.straight_line_m != null ? ` (${f.straight_line_m} m)` : "";
+          const sl = `${f.straight_line_km} km${distM} straight-line (Haversine)`;
+          const rd = f.route_available && f.road_distance_km !== null
+            ? ` · <strong>${f.road_distance_km} km road distance</strong> (~${f.estimated_travel_time_min} min via ${esc(f.routing_source || "OSRM")}, approximate)`
+            : ` · <span class="muted">Road route unavailable (${esc(f.routing_error || "straight-line only")})</span>`;
+          const fSource = f.data_source || nf.source || "OpenStreetMap";
+          const fStatus = (isStale || f.potentially_outdated) ? "potentially_outdated" : (f.lookup_status || lookupStatusLabel);
+          html += `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:6px;">
+            <strong style="color:${c.color}">${c.label}:</strong> <strong>${esc(f.name)}</strong> <span class="chip">${esc(f.subcategory || f.category)}</span> <span class="chip">${esc(fStatus)}</span><br>
+            <span>📏 ${sl}${rd}</span><br>
+            <span class="muted">🔎 Source: ${esc(fSource)} · Lookup status: ${esc(fStatus)}</span><br>
+            ${f.address ? `<span class="muted">📍 ${esc(f.address)}</span><br>` : ""}
+          </div>`;
+        }
+      }
+      html += `</div>`;
+      html += `<details><summary class="muted" style="cursor:pointer;">All ${nf.facilities.length} verified OpenStreetMap facilities sorted by straight-line distance (${nf.search_radius_km} km radius)</summary><ul class="list-sm" style="margin-top:6px;">` +
+        nf.facilities.slice(0, 15).map((f) => {
+          const fStatus = (isStale || f.potentially_outdated) ? "potentially_outdated" : (f.lookup_status || lookupStatusLabel);
+          const distM = f.straight_line_m != null ? ` / ${f.straight_line_m} m` : "";
+          return `<li><strong>${esc(f.name)}</strong> [${esc(f.subcategory || f.category)}] — ${f.straight_line_km} km${distM} straight-line${f.road_distance_km != null ? `, ${f.road_distance_km} km road (~${f.estimated_travel_time_min} min)` : ""} · <span class="muted">${esc(f.data_source || nf.source || "OpenStreetMap")} (${esc(fStatus)})</span>${f.address ? ` · ${esc(f.address)}` : ""}</li>`;
+        }).join("") +
+        `</ul></details>`;
+    }
+    if (nf.availability_disclaimer) {
+      html += `<p class="muted" style="margin-top:6px;font-size:0.75rem;">⚠️ ${esc(nf.availability_disclaimer)} Source: ${esc(nf.source)} (${esc(nf.routing_source)}) · Status: ${esc(lookupStatusLabel)} at ${esc(nf.retrieved_at || "")}.</p>`;
+    }
+    box.innerHTML = html;
+  }
+
+  // Google-Maps-style road route map (Leaflet + OSM tiles; SVG fallback). See /raksha/assets/route_map.js
+  const routeMap = window.RakshaRouteMap
+    ? window.RakshaRouteMap.create($("map"), { onSelect: (osmId) => requestRoute({ osm_id: osmId }) })
+    : null;
+  // autoRouteKey: one automatic OSRM request per (call, origin, primary destination) — never on polling.
+  // manualRouteKey: once a person picks a destination, auto-routing stops for that call+origin.
+  let autoRouteKey = null, manualRouteKey = null, routeBusy = false;
+  const originKey = (m) => (m && m.center ? `${callId}|${m.center.lat}|${m.center.lng}` : null);
+
+  function populateRouteSelect(m) {
+    const sel = $("routeDest");
+    const real = (m && m.real_facilities ? m.real_facilities : []).filter((f) => !f.simulated);
+    const current = sel.value;
+    if (!real.length) {
+      sel.innerHTML = '<option value="">No verified real facilities yet</option>';
+      sel.disabled = true; $("btnRoute").disabled = true;
+      return;
+    }
+    const labels = { hospital: "Hospitals / Clinics", police: "Police Stations", fire: "Fire Stations" };
+    let html = '<optgroup label="Nearest verified (by straight-line)">' +
+      ["hospital", "police", "fire"].filter((c) => real.some((f) => f.category === c))
+        .map((c) => `<option value="cat:${c}">Nearest ${{ hospital: "hospital / clinic", police: "police station", fire: "fire station" }[c]}</option>`).join("") + "</optgroup>";
+    for (const c of ["hospital", "police", "fire"]) {
+      const list = real.filter((f) => f.category === c);
+      if (!list.length) continue;
+      html += `<optgroup label="${labels[c]} (verified OpenStreetMap)">` +
+        list.map((f) => `<option value="id:${esc(f.osm_id)}">${esc(f.name)} · ${f.straight_line_km} km straight-line</option>`).join("") + "</optgroup>";
+    }
+    sel.innerHTML = html;
+    const dest = m.route && m.route.destination ? `id:${m.route.destination.osm_id}` : null;
+    if (dest && [...sel.options].some((o) => o.value === dest)) sel.value = dest;
+    else if (current && [...sel.options].some((o) => o.value === current)) sel.value = current;
+    sel.disabled = false; $("btnRoute").disabled = false;
+  }
+
+  async function requestRoute(body, manual = true) {
+    if (!callId || routeBusy) return;
+    if (manual && lastOut && lastOut.map) manualRouteKey = originKey(lastOut.map);
+    routeBusy = true;
+    $("routeSummary").innerHTML = '<div class="route-sum muted">Calculating road route (OSRM)…</div>';
+    try {
+      const out = await api(`/call/${callId}/route`, body);
+      render(out);
+    } catch (e) {
+      $("routeSummary").innerHTML = `<div class="route-sum route-unavail">⚠️ Routing cannot currently be calculated: ${esc(e.message || e)}</div>`;
+    } finally {
+      routeBusy = false;
+    }
+  }
+
+  function drawMap(m, out) {
+    const real = m && m.real_facilities ? m.real_facilities.filter((f) => !f.simulated) : [];
+    populateRouteSelect(m);
+    const RRM = window.RakshaRouteMap;
+    $("destPanel").innerHTML = m && RRM ? RRM.destinationsHtml(m.destinations, { selectable: true }) : "";
+    $("routeSummary").innerHTML = m && RRM ? RRM.summaryHtml(m.route, { hasRealFacilities: real.length > 0 }) : "";
+    if (routeMap) routeMap.render(m);
+    else $("map").innerHTML = '<p class="muted">Map module unavailable.</p>';
+    // Auto-route to the incident's PRIMARY relevant destination (by department, not by raw distance),
+    // only until someone picks a destination manually.
+    const dest = m && m.destinations;
+    const primary = dest && dest.entries && dest.entries[0];
+    if (!callId || !primary || !primary.facility) return;
+    const ok = originKey(m);
+    if (manualRouteKey === ok) return;
+    const routed = m.route && m.route.destination ? m.route.destination.osm_id : null;
+    if (routed === primary.facility.osm_id) return;
+    const key = `${ok}|${primary.facility.osm_id}`;
+    if (key === autoRouteKey) return;
+    autoRouteKey = key;
+    requestRoute({ role: "primary" }, false);
+  }
+
+  $("destPanel").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-route-osm]");
+    if (b) requestRoute({ osm_id: b.getAttribute("data-route-osm") });
+  });
+
+  $("btnRoute").onclick = () => {
+    const v = $("routeDest").value;
+    if (v.startsWith("cat:")) requestRoute({ category: v.slice(4) });
+    else if (v.startsWith("id:")) requestRoute({ osm_id: v.slice(3) });
+  };
+
+  function getGps(forceRealBrowserGps = false) {
+    return new Promise((res) => {
+      if (!forceRealBrowserGps && $("demoLoc").checked && !$("denyGps").checked) return res({ gps: DEMO_GPS });
+      if ($("denyGps").checked || !navigator.geolocation) return res({ denied: true });
+      navigator.geolocation.getCurrentPosition(
+        (p) => res({
+          gps: {
+            lat: p.coords.latitude,
+            lng: p.coords.longitude,
+            accuracy: p.coords.accuracy,
+            is_demo: false
+          }
+        }),
+        (err) => res({ denied: true, error: err && err.message }),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    });
+  }
+
+  async function requestRealBrowserGpsAndFacilities() {
+    if (!callId) {
+      addMsg("sys", "Start a session first before sharing or refreshing location.");
+      return;
+    }
+    $("demoLoc").checked = false;
+    $("denyGps").checked = false;
+    addMsg("sys", "Requesting browser Geolocation permission (coordinates used in-memory for this session and sent to OpenStreetMap Overpass & OSRM to find nearby facilities)...");
+    const g = await getGps(true);
+    const radiusKm = parseFloat($("facilityRadius").value || "10");
+    if (g.gps) {
+      const out = await api(`/call/${callId}/location`, {
+        gps: g.gps,
+        refresh_facilities: true,
+        radius_km: radiusKm,
+      });
+      render(out);
+      addMsg("sys", `Real browser GPS acquired (±${Math.round(g.gps.accuracy)} m). Queried OpenStreetMap within ${radiusKm} km.`);
+    } else {
+      const out = await api(`/call/${callId}/location`, { denied: true });
+      render(out);
+      addMsg("sys", "Browser GPS permission denied or unavailable. You can enter a manual location or landmark above.");
+    }
+  }
+
+  async function refreshNearbyFacilitiesOnly() {
+    if (!callId) return;
+    const radiusKm = parseFloat($("facilityRadius").value || "10");
+    addMsg("sys", `Querying OpenStreetMap Overpass & OSRM (radius ${radiusKm} km)...`);
+    const out = await api(`/call/${callId}/facilities`, { radius_km: radiusKm });
+    render(out);
+    if (out.nearby_facilities && out.nearby_facilities.status === "ok") {
+      addMsg("sys", `Found ${out.nearby_facilities.facilities.length} real nearby facilities via ${out.nearby_facilities.source}.`);
+    } else if (out.nearby_facilities && out.nearby_facilities.status === "stale") {
+      addMsg("sys", `Refresh failed (${out.nearby_facilities.error_code || "timeout"}); preserved ${out.nearby_facilities.facilities.length} last verified facilities (marked potentially outdated).`);
+    } else if (out.nearby_facilities && out.nearby_facilities.error) {
+      addMsg("sys", `Nearby facility lookup error: ${out.nearby_facilities.error}`);
+    }
+  }
+
+  async function startCall(opts = {}) {
+    if (callId) await endCall("caller_hangup", true);
+    $("transcript").innerHTML = "";
+    if (opts.deny !== undefined) $("denyGps").checked = opts.deny;
+    if (opts.mode) setModeUI(opts.mode);
+    const deny = $("denyGps").checked;
+    const out = await api("/call/start", {
+      gps_denied: deny,
+      lang_hint: $("lang").value.slice(0, 2),
+      mode: currentMode,
+    });
+    callId = out.call_id;
+    setLive(true);
+    addMsg("sys", `Session ${out.incident_id || callId} started in ${currentMode} mode (simulated)`);
+    addMsg("bot", out.next_utterance);
+    render(out);
+    const spoken = speak(out.next_utterance, out.reply_language);
+    const g = await getGps(false);
+    if (callId === out.call_id) {
+      const locOut = await api(`/call/${callId}/location`, g.gps ? { gps: g.gps } : { denied: true });
+      render(locOut);
+    }
+    addMsg("sys", g.gps ? `Location: ${g.gps.is_demo ? "Demo location (Mysuru)" : "Real Browser GPS"} ±${Math.round(g.gps.accuracy)} m` : "Location: GPS denied / unavailable (enter manual location or landmark)");
+    await spoken;
+  }
+
+  async function sendTurn(body, label) {
+    if (!callId) return;
+    addMsg("caller", label ?? (body.text ? body.text : "[silence]"));
+    body.whisper = $("whisper").checked || (currentMode === "discreet");
+    body.mode = currentMode;
+    if (body.stt_confidence === undefined) body.stt_confidence = parseFloat($("conf").value);
+    const out = await api(`/call/${callId}/turn`, body);
+    if (out.next_utterance) addMsg("bot", out.next_utterance);
+    render(out);
+    await speak(out.next_utterance, out.reply_language, out.tts);
+  }
+
+  function encodeWav16k(samples, sampleRate) {
+    const buf = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buf);
+    const ws = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    ws(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); ws(8, "WAVE");
+    ws(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true); ws(36, "data");
+    view.setUint32(40, samples.length * 2, true);
+    for (let i = 0, off = 44; i < samples.length; i++, off += 2) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return new Blob([buf], { type: "audio/wav" });
+  }
+
+  async function toggleWavMic() {
+    if (!callId) return;
+    if (wavRecording) {
+      wavRecording = false;
+      $("micWav").classList.remove("on");
+      $("micWav").textContent = "🎙️ Record WAV (Prisma)";
+      if (processor) try { processor.disconnect(); } catch (e) {}
+      if (mediaStream) mediaStream.getTracks().forEach((t) => t.stop());
+      const rate = audioCtx ? audioCtx.sampleRate : 16000;
+      const total = wavChunks.reduce((a, c) => a + c.length, 0);
+      if (!total) return;
+      const merged = new Float32Array(total);
+      let off = 0;
+      for (const c of wavChunks) { merged.set(c, off); off += c.length; }
+      const blob = encodeWav16k(merged, rate);
+      const fd = new FormData();
+      fd.append("audio", blob, "caller.wav");
+      const langHint = $("lang").value.slice(0, 2);
+      const w = $("whisper").checked;
+      const r = await fetch(`${BASE}/call/${callId}/audio?lang_hint=${langHint}&whisper=${w}`, { method: "POST", body: fd });
+      if (!r.ok) { addMsg("sys", "Prisma STT error: " + (await r.text())); return; }
+      const out = await r.json();
+      addMsg("caller", (out.stt && out.stt.transcript) || "[audio]");
+      if (out.next_utterance) addMsg("bot", out.next_utterance);
+      render(out);
+      await speak(out.next_utterance, out.reply_language, out.tts);
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      addMsg("sys", "Microphone API unavailable. Use Text Mode instead.");
+      return;
+    }
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC({ sampleRate: 16000 });
+    const src = audioCtx.createMediaStreamSource(mediaStream);
+    processor = audioCtx.createScriptProcessor(4096, 1, 1);
+    const mute = audioCtx.createGain(); mute.gain.value = 0;
+    wavChunks = [];
+    wavRecording = true;
+    processor.onaudioprocess = (e) => { if (wavRecording) wavChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    src.connect(processor); processor.connect(mute); mute.connect(audioCtx.destination);
+    $("micWav").classList.add("on");
+    $("micWav").textContent = "■ Stop WAV";
+  }
+
+  async function endCall(reason, quiet) {
+    if (!callId) return;
+    const id = callId;
+    callId = null;
+    setLive(false);
+    if (rec) rec.stop();
+    speechSynthesis && speechSynthesis.cancel();
+    const out = await api(`/call/${id}/end`, { reason });
+    if (!quiet) {
+      addMsg("sys", { caller_hangup: "Caller ended the call.", human_takeover: "Human dispatcher took over.", dropped: "Call dropped. Flagged for callback." }[reason]);
+      render(out);
+    }
+  }
+
+  function micToggle() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { addMsg("sys", "Browser speech recognition is not available here. Type instead."); return; }
+    if (rec) { rec.stop(); return; }
+    speechSynthesis && speechSynthesis.cancel();
+    rec = new SR();
+    rec.lang = $("lang").value;
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      let finalText = "", conf = 1;
+      for (const r of e.results) {
+        if (r.isFinal) { finalText += r[0].transcript; conf = r[0].confidence || 1; }
+        else $("interim").textContent = r[0].transcript;
+      }
+      if (finalText) {
+        $("interim").textContent = "";
+        sendTurn({ text: finalText.trim(), stt_confidence: Math.min(conf, parseFloat($("conf").value)) });
+      }
+    };
+    rec.onerror = (e) => addMsg("sys", "STT error: " + e.error);
+    rec.onend = () => { rec = null; $("mic").classList.remove("on"); $("mic").textContent = "🎤 Talk"; };
+    rec.start();
+    $("mic").classList.add("on");
+    $("mic").textContent = "■ Stop";
+  }
+
+  const DEMOS = [
+    { name: "1 · Road accident (EN)", turns: [{ text: "There's been a road accident, a man is badly injured and bleeding" }, { text: "okay I'm pressing" }] },
+    { name: "2 · House fire (HI)", turns: [{ text: "मेरे घर में आग लगी है!" }, { text: "हम बाहर आ गए हैं" }] },
+    { name: "3 · Fire + Injury (KN)", turns: [{ text: "ನಮ್ಮ ಮನೆಗೆ ಬೆಂಕಿ ಬಿದ್ದಿದೆ" }, { text: "ಒಬ್ಬ ವ್ಯಕ್ತಿಗೆ ಗಾಯವಾಗಿದೆ ಮತ್ತು ರಕ್ತ ಬರುತ್ತಿದೆ" }] },
+    { name: "4 · Followed (Discreet)", mode: "discreet", whisper: true, turns: [{ text: "someone is following me" }, { text: "no" }, { text: "yes" }] },
+    { name: "5 · Vague → CPR", turns: [{ text: "something's wrong, please help" }, { text: "my father collapsed and he is not breathing" }] },
+    { name: "6 · GPS denied", deny: true, turns: [{ text: "there's a fire in my kitchen" }, { text: "okay we are outside" }, { text: "near Devaraja Market" }, { text: "yes" }] },
+    { name: "7 · Silent Keypad", turns: [{ text: "" }, { dtmf: "2" }] },
+  ];
+
+  async function runDemo(d) {
+    document.querySelectorAll("#demos button").forEach((b) => (b.disabled = true));
+    try {
+      $("whisper").checked = !!d.whisper;
+      $("conf").value = 1; $("confVal").textContent = "1.00";
+      if (!d.deny) $("demoLoc").checked = true;
+      await startCall({ deny: !!d.deny, mode: d.mode || "voice" });
+      for (const t of d.turns) {
+        await new Promise((r) => setTimeout(r, 650));
+        if (t.dtmf) await sendTurn({ text: "", dtmf: t.dtmf }, `[keypad ${t.dtmf}]`);
+        else await sendTurn({ text: t.text });
+      }
+    } catch (e) { addMsg("sys", "Error: " + e.message); }
+    document.querySelectorAll("#demos button").forEach((b) => (b.disabled = false));
+  }
+
+  DEMOS.forEach((d) => {
+    const b = document.createElement("button");
+    b.textContent = d.name;
+    b.onclick = () => runDemo(d);
+    $("demos").appendChild(b);
+  });
+
+  const safe = (fn) => (...a) => fn(...a).catch((e) => addMsg("sys", "Error: " + e.message));
+  $("btnStart").onclick = safe(() => startCall());
+  $("btnEnd").onclick = safe(() => endCall("caller_hangup"));
+  $("btnDrop").onclick = safe(() => endCall("dropped"));
+  $("btnHuman").onclick = safe(async () => {
+    if (!callId) return;
+    const out = await api(`/incidents/${callId}/takeover`, { responder: "Caller Screen Operator", notes: "Escalated from caller UI" });
+    addMsg("sys", "[SIMULATED] Human takeover flag set on the simulated responder dashboard. No real responder or emergency service has been contacted.");
+    render(out);
+  });
+  $("mic").onclick = micToggle;
+  $("micWav").onclick = safe(() => toggleWavMic());
+  $("btnSend").onclick = safe(async () => { const t = $("say").value.trim(); $("say").value = ""; await sendTurn({ text: t }); });
+  $("say").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnSend").click(); });
+  $("btnSilence").onclick = safe(() => sendTurn({ text: "" }, "[silence]"));
+  document.querySelectorAll(".keypad button").forEach((b) => (b.onclick = safe(() => sendTurn({ text: "", dtmf: b.dataset.k }, `[keypad ${b.dataset.k}]`))));
+  document.querySelectorAll(".qreply").forEach((b) => (b.onclick = safe(() => sendTurn({ text: b.dataset.t }))));
+  $("conf").oninput = () => ($("confVal").textContent = parseFloat($("conf").value).toFixed(2));
+
+  $("btnUseCurrentLoc").onclick = safe(async () => {
+    $("demoLoc").checked = false;
+    $("denyGps").checked = false;
+    if (!callId) {
+      await startCall({ deny: false });
+    }
+    await requestRealBrowserGpsAndFacilities();
+  });
+  $("btnRefreshLoc").onclick = safe(async () => {
+    if (!callId) return;
+    const g = await getGps(!$("demoLoc").checked);
+    const radiusKm = parseFloat($("facilityRadius").value || "10");
+    const out = await api(`/call/${callId}/location`, g.gps ? { gps: g.gps, refresh_facilities: !g.gps.is_demo, radius_km: radiusKm } : { denied: true });
+    render(out);
+    addMsg("sys", g.gps ? `Location refreshed (${g.gps.is_demo ? "Demo location" : "Real Browser GPS"} ±${Math.round(g.gps.accuracy)} m).` : "Location refresh failed / GPS denied.");
+  });
+  $("btnRefreshFacilities").onclick = safe(() => refreshNearbyFacilitiesOnly());
+  $("btnManualLoc").onclick = safe(async () => {
+    if (!callId) return;
+    const lbl = $("manualLocInput").value.trim();
+    if (!lbl) return;
+    $("manualLocInput").value = "";
+    const out = await api(`/call/${callId}/location`, { manual_label: lbl, refresh_facilities: true, radius_km: parseFloat($("facilityRadius").value || "10") });
+    render(out);
+    addMsg("sys", `Manual location updated: ${lbl}`);
+  });
+
+  $("btnExportMd").onclick = () => { if (callId) window.open(`${BASE}/incidents/${callId}/report?format=markdown`, "_blank"); };
+  $("btnExportJson").onclick = () => { if (callId) window.open(`${BASE}/incidents/${callId}/report?format=json`, "_blank"); };
+
+  api("/config").then((c) => {
+    cfg = c;
+    const evonStr = c.evon ? `${c.evon.model} (${c.llm_fallback_enabled ? "on" : "rules-only"})` : (c.llm_fallback_enabled ? "on" : "off");
+    const ttsActive = c.tts.active_provider || c.tts.provider;
+    const sttActive = c.stt.active_provider || c.stt.provider;
+    $("engineNote").textContent = `Active STT: ${sttActive}${c.stt.fallback_reason ? " [" + c.stt.fallback_reason + "]" : ""}. Active TTS: ${ttsActive}${c.tts.fallback_reason ? " [" + c.tts.fallback_reason + "]" : ""} (configured: ${c.tts.model || "Timbre"}, voice ${c.tts.voice}). LLM fallback: ${evonStr}. Safety wording: ${c.safety_wording ? c.safety_wording.version : "unknown"}.`;
+    if (ttsActive === "gnani-timbre") setVoiceProvider(`Gnani Timbre ${c.tts.model} (voice ${c.tts.voice})`, false);
+    else setVoiceProvider(`Browser speech (fallback — ${c.tts.fallback_reason || "Gnani Timbre not active"})`, true);
+    if (c.safety_wording && c.safety_wording.stale) {
+      $("staleWarn").hidden = false;
+      $("staleWarn").textContent = "⚠️ Server is running outdated safety wording (scripts.py changed on disk after start-up). Restart the Raksha server and reload this page.";
+    }
+  }).catch(() => {});
+  drawMap(null);
+})();
+</script>
+</body>
+</html>
