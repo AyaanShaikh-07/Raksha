@@ -7,6 +7,7 @@ audio, or coordinates.
 from __future__ import annotations
 
 import hashlib
+import html
 import logging
 import threading
 import time
@@ -15,13 +16,15 @@ from typing import Any, Dict, Optional
 
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from gnani_sdk.router import GnaniRouter
 
+from . import approved_speech
 from . import incidents
 from . import llm as llm_mod
 from . import location as geo
+from . import safety_guard
 from . import scripts as scripts_mod
 from . import speech
 from .engine import MODES, RISK, SERVICE_NAMES, SUPPORTED, CallSession
@@ -32,6 +35,8 @@ router = GnaniRouter(prefix="/raksha").router
 _UI_FILE = Path(__file__).parent / "static" / "index.html"
 _RESPONDER_UI_FILE = Path(__file__).parent / "static" / "responder.html"
 _ROUTE_MAP_JS = Path(__file__).parent / "route_map.js"
+# Placeholder in both HTML pages; replaced server-side by safety_guard.EMERGENCY_CALL_NOTICE.
+NOTICE_PLACEHOLDER = "{{EMERGENCY_CALL_NOTICE}}"
 SESSION_TTL_S = 2 * 60 * 60
 CALLBACK_TTL_S = 30 * 60
 MAX_SESSIONS = 500
@@ -180,6 +185,10 @@ class ResponderReviewRequest(BaseModel):
 
 
 class TTSRequest(BaseModel):
+    # The caller page sends exactly text, language and voice. Unknown fields (e.g. a script id)
+    # are refused with 422 rather than silently ignored.
+    model_config = ConfigDict(extra="forbid")
+
     text: str = Field(..., min_length=1, max_length=2000)
     language: str = Field("en-IN", max_length=12)
     voice: str = Field(speech.DEFAULT_TTS_VOICE, max_length=32)
@@ -221,14 +230,34 @@ def _normalize_hint(lang_hint: Optional[str]) -> Optional[str]:
     return short if short in SUPPORTED else lang_hint.strip().lower()
 
 
+def speech_refusal(text: str) -> Optional[str]:
+    """Why `text` may not be sent to speech synthesis, or None if it may.
+
+    Order: (1) emergency-number / tel: / dispatch-wording guard, (2) approved-script whitelist.
+    The live-speech configuration check comes after this, at each call site.
+    """
+    if safety_guard.speech_violations(text):
+        return "safety_guard"
+    if not approved_speech.is_approved_utterance(text):
+        return "not_approved_script"
+    return None
+
+
 def _attach_tts(out: Dict[str, Any]) -> None:
-    """Synthesizes out['next_utterance'] via TimbreTTS (or cache) and attaches TTS metadata."""
+    """Synthesizes out['next_utterance'] via TimbreTTS (or cache) and attaches TTS metadata.
+
+    Never changes out['next_utterance']: when synthesis is skipped, the caller still gets the
+    reply as text and the browser voice can speak it.
+    """
     utterance = (out.get("next_utterance") or "").strip()
     if not utterance:
         return
     reply_lang = out.get("reply_language", "en")
     bcp47_lang = speech.STT_LANGS.get(reply_lang, "en-IN")
-    gate = _live_gate("tts")
+    refusal = speech_refusal(utterance)
+    if refusal:
+        logger.warning("raksha tts skipped: %s", refusal)
+    gate = refusal or _live_gate("tts")
     if gate:
         out["tts"] = {
             "available": False,
@@ -261,10 +290,18 @@ def _attach_tts(out: Dict[str, Any]) -> None:
         }
 
 
+def _render_page(path: Path) -> HTMLResponse:
+    """Serves a static page with the fixed 112 notice filled in (static text: not spoken, not a link)."""
+    page = path.read_text(encoding="utf-8").replace(
+        NOTICE_PLACEHOLDER, html.escape(safety_guard.EMERGENCY_CALL_NOTICE)
+    )
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 @router.get("/", response_class=HTMLResponse)
 def call_screen():
-    return HTMLResponse(_UI_FILE.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+    return _render_page(_UI_FILE)
 
 
 @router.get("/assets/route_map.js", include_in_schema=False)
@@ -278,8 +315,8 @@ def route_map_asset():
 def responder_screen():
     """Serves the dedicated Responder & Analytics Dashboard UI (Phase 4 & 5)."""
     if not _RESPONDER_UI_FILE.is_file():
-        return HTMLResponse(_UI_FILE.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
-    return HTMLResponse(_RESPONDER_UI_FILE.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+        return _render_page(_UI_FILE)
+    return _render_page(_RESPONDER_UI_FILE)
 
 
 @router.get("/config")
@@ -494,6 +531,18 @@ async def caller_audio_turn(
 @router.post("/tts")
 def synthesize_tts_endpoint(req: TTSRequest):
     """Synthesizes scripted response text into WAV audio via Gnani Timbre v2.5 (with SHA-256 caching)."""
+    # Checked before the live gate, in this order. The 112 notice is display-only and never exempt.
+    refusal = speech_refusal(req.text)
+    if refusal == "safety_guard":
+        raise HTTPException(
+            status_code=400,
+            detail="Text rejected by the safety guard: emergency numbers, tel: links and dispatch wording are never spoken. No API call was made.",
+        )
+    if refusal == "not_approved_script":
+        raise HTTPException(
+            status_code=400,
+            detail="Text rejected: only approved script lines can be spoken. No API call was made.",
+        )
     gate = _live_gate("tts")
     if gate:
         raise HTTPException(

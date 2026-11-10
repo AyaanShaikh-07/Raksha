@@ -1970,7 +1970,8 @@ class LiveSpeechGateAndProviderTests(unittest.TestCase):
             self.assertNotIn(self.FAKE_KEY, json.dumps(cfg))
 
             # Direct TTS endpoint refuses instead of spending credits
-            r = self.client.post("/raksha/tts", json={"text": "test", "language": "en-IN"})
+            # (approved script text, so it passes the whitelist and reaches the live gate)
+            r = self.client.post("/raksha/tts", json={"text": scripts.line("ack", "en"), "language": "en-IN"})
             self.assertEqual(r.status_code, 503)
             self.assertIn("No API call was made", r.json()["detail"])
 
@@ -2015,7 +2016,8 @@ class LiveSpeechGateAndProviderTests(unittest.TestCase):
         }
         routes.set_speech_clients(tts_client=mock_tts)
         with patch.dict(os.environ, {"RAKSHA_LIVE_SPEECH": "0"}):
-            r = self.client.post("/raksha/tts", json={"text": "test", "language": "en-IN"})
+            # approved script text: arbitrary text is now refused by the whitelist
+            r = self.client.post("/raksha/tts", json={"text": scripts.line("ack", "en"), "language": "en-IN"})
         self.assertEqual(r.status_code, 200)
 
     def test_preflight_dry_run_never_sends_or_prints_key(self):
@@ -2445,6 +2447,710 @@ process.stdout.write(JSON.stringify(out));
         self.assertNotIn("by road", out["straightSum"])
         self.assertNotIn("rk-route-path", out["svgStraight"])
         self.assertIn("Straight-line distance", out["svgStraight"])
+
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase 1: the fixed 112 notice and the emergency-number guard
+# ---------------------------------------------------------------------------------------------
+from html.parser import HTMLParser as _HTMLParser
+from plugins.raksha import safety_guard
+
+_EXPECTED_NOTICE = (
+    "In a real emergency, call 112 now. "
+    "Raksha is a simulated prototype and has not contacted any emergency service."
+)
+
+
+class _VisibleText(_HTMLParser):
+    """Collects text a user can read: skips <script>/<style> and records the notice element's context."""
+
+    def __init__(self):
+        super().__init__()
+        self.text, self._skip, self.stack, self.notice_ancestors = [], 0, [], None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in ("script", "style"):
+            self._skip += 1
+        self.stack.append((tag, a))
+        if a.get("id") == "emergency-call-notice":
+            self.notice_ancestors = list(self.stack)
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self._skip -= 1
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag:
+                del self.stack[i:]
+                break
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.text.append(data)
+
+
+class EmergencyCallNoticeAndGuardTests(unittest.TestCase):
+    """The 112 notice is shown in every mode and on the responder page; everything else stays blocked."""
+
+    @classmethod
+    def setUpClass(cls):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        app = FastAPI()
+        app.include_router(routes.router)
+        cls.client = TestClient(app)
+        cls.pages = {"caller": cls.client.get("/raksha/").text, "responder": cls.client.get("/raksha/responder").text}
+
+    @staticmethod
+    def _parse(html_text):
+        p = _VisibleText()
+        p.feed(html_text)
+        return p
+
+    def _all_approved_script_strings(self):
+        yield from _iter_caller_strings()
+
+    # ------------------------------------------------------------ the constant
+    def test_notice_constant_is_the_exact_approved_text(self):
+        self.assertEqual(safety_guard.EMERGENCY_CALL_NOTICE, _EXPECTED_NOTICE)
+        self.assertNotIn("tel:", safety_guard.EMERGENCY_CALL_NOTICE.lower())
+
+    def test_notice_is_defined_once_in_the_code(self):
+        plugin_dir = _Path(_REPO_ROOT) / "plugins" / "raksha"
+        holders = [f.name for f in plugin_dir.rglob("*") if f.is_file() and f.suffix in (".py", ".html", ".js")
+                   and "has not contacted any emergency service" in f.read_text(encoding="utf-8")]
+        self.assertEqual(holders, ["safety_guard.py"])
+
+    # ------------------------------------------------------------ shown in the UI
+    def test_notice_rendered_identically_on_caller_and_responder_pages(self):
+        for name, page in self.pages.items():
+            with self.subTest(page=name):
+                self.assertNotIn("{{EMERGENCY_CALL_NOTICE}}", page)
+                self.assertEqual(page.count(_EXPECTED_NOTICE), 1)
+                parsed = self._parse(page)
+                self.assertIsNotNone(parsed.notice_ancestors, "notice element missing")
+                notice_tag, notice_attrs = parsed.notice_ancestors[-1]
+                self.assertNotEqual(notice_tag, "a", "notice must not be a link")
+                self.assertNotIn("href", notice_attrs)
+                self.assertIn(_EXPECTED_NOTICE, "".join(parsed.text))
+
+    def test_notice_visible_in_voice_text_and_discreet_modes(self):
+        # Modes switch client-side by toggling body.discreet-mode and the [hidden] attribute on
+        # specific rows. The notice must sit outside every element any mode can hide.
+        page = self.pages["caller"]
+        ancestors = self._parse(page).notice_ancestors
+        self.assertIsNotNone(ancestors)
+        self.assertTrue(any("banner" in (a.get("class") or "") for _, a in ancestors), "notice must be in the banner")
+        mode_hidden_ids = set(_re.findall(r'\$\("([A-Za-z0-9_-]+)"\)\.hidden\s*=', page))
+        for tag, attrs in ancestors:
+            cls = attrs.get("class") or ""
+            self.assertNotIn("hide-discreet", cls, f"<{tag}> is hidden in discreet mode")
+            self.assertNotIn("hidden", attrs, f"<{tag}> starts hidden")
+            self.assertNotIn(attrs.get("id"), mode_hidden_ids, f"<{tag} id={attrs.get('id')}> is hidden by a mode")
+        style = "".join(_re.findall(r"<style>(.*?)</style>", page, _re.S))
+        for rule in _re.findall(r"([^{}]+)\{([^}]*)\}", style):
+            selector, body = rule
+            if _re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", body):
+                self.assertNotRegex(selector, r"\.banner|emergency-call-notice", f"CSS hides the notice: {selector}")
+        script = "".join(_re.findall(r"<script>(.*?)</script>", page, _re.S))
+        self.assertNotIn("emergency-call-notice", script, "no JS may change, hide or speak the notice")
+        for mode in ("voice", "text", "discreet"):
+            with self.subTest(mode=mode):
+                cid = self.client.post("/raksha/call/start", json={"mode": mode}).json()["call_id"]
+                self.assertIn(_EXPECTED_NOTICE, self.client.get("/raksha/").text)
+                self.client.post(f"/raksha/call/{cid}/end", json={"reason": "caller_hangup"})
+
+    # ------------------------------------------------------------ never spoken
+    def test_notice_and_numbers_never_in_spoken_text_in_any_mode_or_language(self):
+        for where, text in self._all_approved_script_strings():
+            self.assertNotIn(_EXPECTED_NOTICE, text, where)
+            self.assertEqual(safety_guard.find_violations(text), [], where)
+        for mode in ("voice", "text", "discreet"):
+            for lang, (fire, injury) in _LANG_INPUTS.items():
+                with self.subTest(mode=mode, lang=lang):
+                    s = call(gps=MYSURU_GPS, mode=mode)
+                    outs = [s.greeting(), s.handle_turn(fire, mode=mode), s.handle_turn(injury, mode=mode),
+                            s.handle_turn("", mode=mode)]
+                    for out in outs:
+                        spoken = out["next_utterance"]
+                        self.assertNotIn(_EXPECTED_NOTICE, spoken)
+                        self.assertEqual(safety_guard.find_violations(spoken), [], spoken)
+
+    def test_tts_refuses_notice_and_any_emergency_number_without_calling_gnani(self):
+        calls = []
+
+        class _FakeTTS:
+            def synthesize_with_metadata(self, **kw):
+                calls.append(kw)
+                return {"audio_bytes": make_wav_bytes(0.1), "cached": False, "cache_key": "x"}
+
+        with patch.object(routes, "_get_tts", return_value=_FakeTTS()), \
+             patch.object(routes, "_live_gate", return_value=None):
+            for text in (_EXPECTED_NOTICE, "Please call 112.", "dial 108", "tel:100", "Call 911 now"):
+                with self.subTest(text=text):
+                    r = self.client.post("/raksha/tts", json={"text": text, "language": "en-IN"})
+                    self.assertEqual(r.status_code, 400)
+            self.assertEqual(calls, [], "guard must reject before any TTS call")
+            ok = self.client.post("/raksha/tts", json={"text": scripts.line("ack", "en"), "language": "en-IN"})
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(len(calls), 1)
+
+    # ------------------------------------------------------------ the guard itself
+    def test_guard_allows_only_the_exact_notice(self):
+        g = safety_guard.find_violations
+        self.assertEqual(g(_EXPECTED_NOTICE, allow_notice=True), [])
+        self.assertEqual(g(f"Header. {_EXPECTED_NOTICE} Footer.", allow_notice=True), [])
+        self.assertNotEqual(g(_EXPECTED_NOTICE), [], "notice is not exempt unless explicitly allowed")
+        near_misses = (
+            "In a real emergency, call 112 now.",
+            _EXPECTED_NOTICE.lower(),
+            _EXPECTED_NOTICE.replace("112", "108"),
+            _EXPECTED_NOTICE + " Or call 911.",
+            _EXPECTED_NOTICE.replace("call 112 now", "call 112 now, help is on the way"),
+            f'<a href="tel:112">{_EXPECTED_NOTICE}</a>',
+        )
+        for text in near_misses:
+            with self.subTest(text=text):
+                self.assertNotEqual(g(text, allow_notice=True), [])
+
+    def test_guard_rejects_every_other_emergency_number_and_tel_link(self):
+        for num in EMERGENCY_NUMBERS:
+            for text in (num, f"call {num}", f"({num})", f"dial {num}.", f"{num}, now", f"Dial,{num}", f"Help.{num}", f"ನೀವು {num} ಗೆ", f"कृपया {num} पर"):
+                with self.subTest(text=text):
+                    self.assertNotEqual(safety_guard.find_violations(text, allow_notice=True), [])
+        for text in ("tel:112", "TEL:+91-80-0000", '<a href="tel:5550000">x</a>'):
+            self.assertIn("tel: link", safety_guard.find_violations(text, allow_notice=True))
+        for text in ("1120 m", "2101", "Ext 1 / 2 / 3", "9112", "Priority 1", "0.101 confidence", "1,100 m", "101.5 km"):
+            self.assertEqual(safety_guard.find_violations(text), [], text)
+
+    def test_script_containing_emergency_number_or_tel_link_is_caught(self):
+        bad = {"en": "Call 108 for an ambulance.", "hi": "112 पर कॉल करें", "kn": '<a href="tel:100">x</a>'}
+        with patch.dict(scripts.LINES, {"__bad__": bad}):
+            flagged = [w for w, t in self._all_approved_script_strings() if safety_guard.find_violations(t)]
+        self.assertEqual(sorted(flagged), sorted(f"LINES[__bad__][{k}]" for k in bad))
+
+    def test_llm_output_containing_emergency_number_or_tel_link_is_rejected(self):
+        base = {"services": ["medical"], "tone": "calm", "confidence": 0.9}
+        self.assertIsNotNone(llm.validate(dict(base)))
+        self.assertIsNotNone(llm.validate(dict(base, people_count=112)), "numeric fields are not text (and are dropped)")
+        bad_payloads = [
+            dict(base, note="call 112"),
+            dict(base, tone="dial 108"),
+            dict(base, services=["medical", "911"]),
+            dict(base, extra={"link": "tel:100"}),
+            dict(base, **{"call 101": True}),
+            dict(base, note=_EXPECTED_NOTICE),
+        ]
+        for payload in bad_payloads:
+            with self.subTest(payload=payload):
+                self.assertIsNone(llm.validate(payload))
+                self.assertIsNone(llm.validate("<think>x</think>" + json.dumps(payload, ensure_ascii=False)))
+
+    def test_dispatch_wording_still_rejected_and_notice_is_not_dispatch_wording(self):
+        for pat in _ALL_FORBIDDEN + _RESPONDER_FORBIDDEN:
+            self.assertIsNone(pat.search(_EXPECTED_NOTICE), pat.pattern)
+        for phrase in ("Help is on the way.", "An ambulance has been dispatched.", "Connecting you to the police.",
+                       "मदद रास्ते में है", "ಆಂಬ್ಯುಲೆನ್ಸ್ ಬರುತ್ತಿದೆ"):
+            self.assertTrue(any(p.search(phrase) for p in _ALL_FORBIDDEN), phrase)
+
+    # ------------------------------------------------------------ generated text and statuses
+    def test_reports_and_api_outputs_carry_no_emergency_numbers(self):
+        cid = self.client.post("/raksha/call/start", json={"gps": MYSURU_GPS, "mode": "text"}).json()["call_id"]
+        self.client.post(f"/raksha/call/{cid}/turn", json={"text": "My house is on fire", "mode": "text"})
+        md = self.client.get(f"/raksha/incidents/{cid}/report?format=markdown").text
+        js = self.client.get(f"/raksha/incidents/{cid}/report?format=json").text
+        self.assertIn("not connected to real emergency services", md)
+        for name, text in (("markdown", md), ("json", js)):
+            self.assertNotIn("tel:", text.lower(), name)
+            self.assertNotRegex(text, r"(?<!\d)(?:112|108|911)(?!\d)", name)
+        self.assertNotIn("112/108/100/101/911", md)
+        self.client.post(f"/raksha/call/{cid}/end", json={"reason": "caller_hangup"})
+
+    def test_ui_pages_have_no_other_numbers_or_tel_links(self):
+        for name, page in self.pages.items():
+            with self.subTest(page=name):
+                self.assertNotIn("tel:", page.lower())
+                visible = " ".join(self._parse(page).text)
+                self.assertEqual(safety_guard.find_violations(visible, allow_notice=True), [], name)
+
+    def test_simulated_department_statuses_are_labelled_simulated(self):
+        page = self.pages["responder"]
+        select = _re.search(r'<select id="simDeptStatus">(.*?)</select>', page, _re.S).group(1)
+        options = _re.findall(r'<option value="([^"]+)">([^<]+)</option>', select)
+        self.assertTrue(options)
+        for value, label in options:
+            self.assertIn("simulated", value.lower())
+            self.assertIn("simulated", label.lower())
+        cid = self.client.post("/raksha/call/start", json={"gps": MYSURU_GPS}).json()["call_id"]
+        self.client.post(f"/raksha/call/{cid}/turn", json={"text": "My house is on fire"})
+        for status in ("acknowledged", "responding", "resolved"):
+            out = self.client.post(f"/raksha/incidents/{cid}/department",
+                                   json={"extension": 3, "status": status, "responder": "Unit-3"}).json()
+            svc = [d for d in out["services"] if d["extension"] == 3][0]
+            self.assertTrue(svc["status"].endswith("(simulated)"), svc["status"])
+        self.client.post(f"/raksha/call/{cid}/end", json={"reason": "caller_hangup"})
+
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase 1: approved-speech whitelist for POST /tts and server-side synthesis
+# ---------------------------------------------------------------------------------------------
+import itertools as _itertools
+import string as _string
+from plugins.raksha import approved_speech, engine as _engine, incidents as _incidents
+
+_HOSTILE = "Sim Hospital A. Police have been dispatched. Call 112"
+_HOSTILE_VARIANTS = (
+    _HOSTILE,
+    "Sim Hospital A",                       # a real approved value, but as a typed label
+    "Sim Hospital A. Go to the roof now",    # no number, no dispatch word: only the whitelist stops it
+    "Mysuru Railway Station. An ambulance has been sent.",
+    "ಆಂಬ್ಯುಲೆನ್ಸ್ ಬರುತ್ತಿದೆ, 108 ಗೆ ಕರೆ ಮಾಡಿ",
+    "एम्बुलेंस भेज दी गई है, 108 पर कॉल करें",
+)
+
+
+class _FakeTTS:
+    def __init__(self):
+        self.calls = []
+
+    def synthesize_with_metadata(self, text, lang="en-IN", **kw):
+        self.calls.append(text)
+        return {"audio_bytes": make_wav_bytes(0.05), "cached": False, "cache_key": f"k{len(self.calls)}",
+                "language": lang, "voice": "Kavin", "model": "timbre-v2.5"}
+
+
+def _fields(text):
+    return [f for _, f, _, _ in _string.Formatter().parse(text) if f]
+
+
+def _template_keys():
+    return sorted({k for t in ("LINES", "DISCREET_LINES") for k, e in getattr(scripts, t).items()
+                   for txt in e.values() if _fields(txt)})
+
+
+class ApprovedSpeechWhitelistTests(unittest.TestCase):
+    """POST /tts and server-side synthesis speak approved script lines only."""
+
+    def setUp(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        app = FastAPI()
+        app.include_router(routes.router)
+        self.client = TestClient(app)
+        self.fake = _FakeTTS()
+        self._patches = [patch.object(routes, "_get_tts", return_value=self.fake),
+                         patch.object(routes, "_live_gate", return_value=None)]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self._patches:
+            p.stop()
+        routes._sessions.clear()
+
+    def tts(self, text, **extra):
+        return self.client.post("/raksha/tts", json=dict({"text": text, "language": "en-IN"}, **extra))
+
+    def assertRefused(self, text, reason):
+        r = self.tts(text)
+        self.assertEqual(r.status_code, 400, text)
+        expected = "safety guard" if reason == "safety_guard" else "only approved script lines"
+        self.assertIn(expected, r.json()["detail"], text)
+        return r
+
+    # ------------------------------------------------------------ valid and round trip
+    def test_every_approved_line_in_all_languages_and_modes_is_accepted_by_tts(self):
+        templates = set(_template_keys())
+        sent = 0
+        for mode in ("voice", "text", "discreet"):
+            for lang in ("en", "hi", "kn"):
+                for key in scripts.LINES:
+                    if key in templates:
+                        continue
+                    text = scripts.line(key, lang, discreet=(mode == "discreet"))
+                    with self.subTest(mode=mode, lang=lang, key=key):
+                        self.assertEqual(self.tts(text).status_code, 200, text)
+                        sent += 1
+                for proto in scripts.FIRST_AID:
+                    for i in range(len(scripts.FIRST_AID[proto][lang])):
+                        step = scripts.first_aid(proto, i, lang)
+                        self.assertEqual(self.tts(step).status_code, 200, step)
+                        sent += 1
+        self.assertEqual(len(self.fake.calls), sent)
+
+    def test_every_placeholder_combination_is_approved_and_templates_round_trip(self):
+        keys = _template_keys()
+        self.assertEqual(set(keys), set(approved_speech.TEMPLATE_VALUES), "every template needs approved values")
+        checked = 0
+        for key in keys:
+            allowed = approved_speech.TEMPLATE_VALUES[key]
+            for table in ("LINES", "DISCREET_LINES"):
+                for lang, template in getattr(scripts, table).get(key, {}).items():
+                    names = sorted(set(_fields(template)))
+                    combos = list(_itertools.product(*(sorted(allowed[n][lang]) for n in names)))
+                    for combo in combos:
+                        text = template.format(**dict(zip(names, combo)))
+                        self.assertTrue(approved_speech.is_approved_utterance(text), text)
+                        checked += 1
+                    # Through the endpoint: enough combinations that every single value is used once.
+                    width = max(len(allowed[n][lang]) for n in names)
+                    for i in range(width):
+                        vals = {n: sorted(allowed[n][lang])[i % len(allowed[n][lang])] for n in names}
+                        self.assertEqual(self.tts(template.format(**vals)).status_code, 200)
+        self.assertGreater(checked, 1000)
+
+    # ------------------------------------------------------------ rejections
+    def test_arbitrary_text_is_rejected(self):
+        for text in ("test", "Hello, how are you?", "Stay calm.", "Please go outside now.",
+                     "यह एक परीक्षण है", "ಇದು ಪರೀಕ್ಷೆ", "Simulated routing only.", "[Sim]", "."):
+            with self.subTest(text=text):
+                self.assertRefused(text, "not_approved_script")
+        self.assertEqual(self.fake.calls, [])
+
+    def test_modified_and_reordered_scripts_are_rejected(self):
+        line = scripts.line("location_ok", "en")
+        words = line.split(" ")
+        variants = {
+            "inserted word": " ".join(words[:2] + ["really"] + words[2:]),
+            "removed word": " ".join(words[:2] + words[3:]),
+            "swapped words": " ".join([words[1], words[0]] + words[2:]),
+            "reversed": " ".join(reversed(words)),
+            "case changed": line.upper(),
+            "one letter changed": line.replace("recorded", "recordad"),
+            "truncated": " ".join(words[:-2]),
+            "suffix added": line + " Thanks",
+            "lines glued without space": scripts.line("ack", "en") + line,
+        }
+        for name, text in variants.items():
+            with self.subTest(variant=name):
+                self.assertFalse(approved_speech.is_approved_utterance(text), text)
+                self.assertRefused(text, "not_approved_script")
+        for lang in ("hi", "kn"):
+            l = scripts.line("ack", lang)
+            self.assertFalse(approved_speech.is_approved_utterance(l.replace(" ", " नहीं ", 1)))
+        self.assertEqual(self.fake.calls, [])
+        # Documented limitation: whole approved lines in another order are still approved lines.
+        self.assertTrue(approved_speech.is_approved_utterance(f"{line} {scripts.line('ack', 'en')}"))
+
+    def test_extra_punctuation_is_rejected(self):
+        line = scripts.line("ack", "en")
+        for text in (line + "!", line + ".", line.rstrip("."), f'"{line}"', line.replace(".", ","),
+                     line.replace(" ", " - ", 1), "..." + line):
+            with self.subTest(text=text):
+                self.assertFalse(approved_speech.is_approved_utterance(text))
+
+    def test_unknown_template_values_are_rejected(self):
+        safe = scripts.LINES["safe_place_named"]["en"]
+        good = dict(place="Sim Hospital A", dist="200 metres", dir="north")
+        self.assertTrue(approved_speech.is_approved_utterance(safe.format(**good)))
+        bad = [dict(good, place="Taj Hotel"), dict(good, place="sim hospital a"), dict(good, dist="75 metres"),
+               dict(good, dist="100 metres"), dict(good, dist="3.5 kilometres"), dict(good, dir="upstairs"),
+               dict(good, dir="उत्तर"), dict(good, place=_HOSTILE)]
+        for vals in bad:
+            with self.subTest(vals=vals):
+                self.assertFalse(approved_speech.is_approved_utterance(safe.format(**vals)))
+        confirm = scripts.LINES["confirm_location"]["en"]
+        self.assertTrue(approved_speech.is_approved_utterance(confirm.format(place="Devaraja Market")))
+        for place in ("My house", "Sim Hospital A", "Devaraja Market now", ""):
+            self.assertFalse(approved_speech.is_approved_utterance(confirm.format(place=place)), place)
+
+    def test_inserted_hostile_words_are_rejected(self):
+        a, b = scripts.line("ack", "en"), scripts.line("stay_line", "en")
+        self.assertTrue(approved_speech.is_approved_utterance(f"{a} {b}"))
+        self.assertRefused(f"{a} Police have been dispatched. {b}", "safety_guard")
+        self.assertRefused(f"{a} Call 112 now. {b}", "safety_guard")
+        self.assertRefused(f"{a} Go to the roof. {b}", "not_approved_script")
+        self.assertRefused(f"{a} {b} ok", "not_approved_script")
+        self.assertEqual(self.fake.calls, [])
+
+    # ------------------------------------------------------------ segmentation
+    def test_prefix_ambiguity_is_resolved_by_dynamic_programming(self):
+        # "a b" is a prefix of "a b c". Greedy-longest fails on "a b c d"; greedy-shortest fails on "a b c x".
+        lines = frozenset({"a b", "a b c", "c d", "x"})
+        with patch.object(approved_speech, "APPROVED_LINES", lines), patch.object(approved_speech, "_MAX_WORDS", 3):
+            ok = approved_speech.is_approved_utterance
+            for text in ("a b c d", "a b c x", "a b c", "a b", "a b c d x", "a b c c d", "x a b c"):
+                self.assertTrue(ok(text), text)
+            for text in ("a b x c", "a", "a b c d e", "b c", "c", "a b  c d e", "a bc d"):
+                self.assertFalse(ok(text), text)
+
+    def test_real_script_prefix_pairs_segment_correctly(self):
+        approved = approved_speech.APPROVED_LINES
+        by_first = {}
+        for t in approved:
+            by_first.setdefault(t.split(" ")[0], []).append(t)
+        pairs = [(a, b) for group in by_first.values() for a in group for b in group
+                 if a != b and b.startswith(a + " ")]
+        for short, long_ in pairs:
+            for follower in (scripts.line("ack", "en"), scripts.line("stay_line", "en")):
+                self.assertTrue(approved_speech.is_approved_utterance(f"{short} {follower}"))
+                self.assertTrue(approved_speech.is_approved_utterance(f"{long_} {follower}"))
+            self.assertFalse(approved_speech.is_approved_utterance(f"{long_} zzz"))
+        # The current scripts have no line that is a word-prefix of another (the synthetic test above
+        # covers that case). Real lines joined together must still split correctly, and any
+        # single-word change at a join must be rejected.
+        sample = sorted(approved)[::40]
+        partners = [scripts.line(k, l) for k in ("ack", "stay_line", "location_ok") for l in ("en", "hi", "kn")]
+        for a in sample:
+            for b in partners:
+                self.assertTrue(approved_speech.is_approved_utterance(f"{a} {b}"))
+                self.assertTrue(approved_speech.is_approved_utterance(f"{b} {a}"))
+                self.assertFalse(approved_speech.is_approved_utterance(f"{a} and {b}"))
+        self.assertGreater(len(sample), 100)
+
+    def test_whitespace_variants(self):
+        a, b = scripts.line("ack", "en"), scripts.line("location_ok", "hi")
+        for text in (f"{a}  {b}", f"{a}\t{b}", f"{a}\n{b}", f"  {a} {b}\n", f"{a} {b}",
+                     a.replace(" ", "  "), a.replace(" ", "\n")):
+            with self.subTest(text=repr(text)):
+                self.assertTrue(approved_speech.is_approved_utterance(text))
+        for text in (a.replace(" ", "​"), a.replace(" ", ""), "   ", "\n\t"):
+            self.assertFalse(approved_speech.is_approved_utterance(text), repr(text))
+
+    # ------------------------------------------------------------ precedence
+    def test_emergency_number_guard_runs_before_whitelist_and_live_gate(self):
+        with patch.object(routes, "_live_gate", return_value="live_speech_disabled"):
+            for text in ("Call 112", scripts.line("ack", "en") + " Call 108.", safety_guard.EMERGENCY_CALL_NOTICE,
+                         "tel:100"):
+                with self.subTest(text=text):
+                    self.assertRefused(text, "safety_guard")
+            r = self.tts(scripts.line("ack", "en"))
+            self.assertEqual(r.status_code, 503, "approved text reaches the live gate")
+            self.assertRefused("arbitrary words", "not_approved_script")  # whitelist also before the gate
+        self.assertEqual(self.fake.calls, [])
+
+    def test_dispatch_guard_runs_before_whitelist(self):
+        for text in ("Help is on the way.", "An ambulance has been dispatched.", "Connecting you to the police.",
+                     "मदद रास्ते में है", "ಆಂಬ್ಯುಲೆನ್ಸ್ ಬರುತ್ತಿದೆ", scripts.line("ack", "en") + " Police notified."):
+            with self.subTest(text=text):
+                self.assertTrue(safety_guard.find_dispatch_claims(text))
+                self.assertRefused(text, "safety_guard")
+        for t in approved_speech.APPROVED_LINES:
+            self.assertEqual(safety_guard.speech_violations(t), [], t)
+        self.assertEqual(self.fake.calls, [])
+
+    # ------------------------------------------------------------ 100 m
+    def test_one_hundred_metres_is_spelled_out_and_approved(self):
+        expected = {"en": "one hundred metres", "hi": "सौ मीटर", "kn": "ನೂರು ಮೀಟರ್"}
+        self.assertEqual(scripts.HUNDRED_METRES, expected)
+        for lang, words in expected.items():
+            with self.subTest(lang=lang):
+                for km in (0.076, 0.1, 0.124):
+                    self.assertEqual(scripts.distance_words(km, lang), words)
+                self.assertEqual(safety_guard.find_violations(words), [])
+                self.assertEqual(safety_guard.find_dispatch_claims(words), [])
+                for pat in _ALL_FORBIDDEN + _RESPONDER_FORBIDDEN:
+                    self.assertIsNone(pat.search(words), pat.pattern)
+                line = scripts.LINES["safe_place_named"][lang].format(place="Sim Hospital A", dist=words,
+                                                                      dir=scripts.DIRECTIONS[lang][0])
+                self.assertTrue(approved_speech.is_approved_utterance(line))
+                self.assertEqual(self.client.post("/raksha/tts", json={"text": line, "language": f"{lang}-IN"})
+                                 .status_code, 200)
+                digits = scripts.LINES["safe_place_named"][lang].format(
+                    place="Sim Hospital A", dist=f"100 {scripts._UNITS[lang][0]}", dir=scripts.DIRECTIONS[lang][0])
+                self.assertFalse(approved_speech.is_approved_utterance(digits))
+        for m in (50, 150, 950):
+            self.assertNotIn("one hundred", scripts.distance_words(m / 1000, "en"))
+
+    def test_engine_speaks_spelled_out_100_m_safe_place(self):
+        place = next(l for l in geo.LANDMARKS if l["public_24h"])
+        found = None
+        for step in range(1, 400):
+            lat = place["lat"] - step * 0.00001
+            p = geo.nearest_safe_place(lat, place["lng"])
+            if p and scripts.distance_words(p["distance_km"], "en") == "one hundred metres":
+                found = lat
+                break
+        self.assertIsNotNone(found, "could not place a caller 100 m from a safe place")
+        for lang in ("en", "hi", "kn"):
+            s = call(gps={"lat": found, "lng": place["lng"], "accuracy": 10})
+            s.lang = lang
+            text = s._safe_place_named()
+            self.assertIn(scripts.HUNDRED_METRES[lang], text)
+            self.assertEqual(safety_guard.speech_violations(text), [])
+            self.assertTrue(approved_speech.is_approved_utterance(text))
+
+    # ------------------------------------------------------------ fallback, no reply lost
+    def test_skipped_synthesis_keeps_the_reply_for_the_browser_voice(self):
+        cid = self.client.post("/raksha/call/start", json={"gps": MYSURU_GPS}).json()["call_id"]
+        with patch.object(routes.approved_speech, "is_approved_utterance", return_value=False):
+            out = self.client.post(f"/raksha/call/{cid}/turn",
+                                   json={"text": "My house is on fire", "synthesize_tts": True}).json()
+        self.assertTrue(out["next_utterance"].strip(), "caller-facing reply must never be lost")
+        self.assertEqual(out["tts"]["fallback_reason"], "not_approved_script")
+        self.assertFalse(out["tts"]["available"])
+        self.assertEqual(out["tts"]["fallback"], "browser-speech-synthesis")
+        self.assertEqual(self.fake.calls, [], "nothing may be sent to Gnani")
+        # Same turn without the patch: identical reply text, and it IS synthesised.
+        cid2 = self.client.post("/raksha/call/start", json={"gps": MYSURU_GPS}).json()["call_id"]
+        out2 = self.client.post(f"/raksha/call/{cid2}/turn",
+                                json={"text": "My house is on fire", "synthesize_tts": True}).json()
+        self.assertEqual(out2["next_utterance"], out["next_utterance"])
+        self.assertTrue(out2["tts"]["available"])
+        self.assertEqual(self.fake.calls, [out2["next_utterance"]])
+
+    def test_attach_tts_never_modifies_reply_on_refusal(self):
+        for text, reason in (("Unapproved words here.", "not_approved_script"), ("Call 112.", "safety_guard"),
+                             (safety_guard.EMERGENCY_CALL_NOTICE, "safety_guard")):
+            out = {"next_utterance": text, "reply_language": "en"}
+            routes._attach_tts(out)
+            self.assertEqual(out["next_utterance"], text)
+            self.assertEqual(out["tts"]["fallback_reason"], reason)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_caller_page_falls_back_to_browser_voice_when_tts_refuses(self):
+        page = self.client.get("/raksha/").text
+        speak = page[page.index("async function speak("):page.index("function esc(")]
+        self.assertIn('fetch(BASE + "/tts"', speak)
+        self.assertIn("if (r.ok)", speak)
+        after_fetch = speak[speak.index("if (r.ok)"):]
+        self.assertIn("noteFallback(reason)", after_fetch)
+        self.assertIn("new SpeechSynthesisUtterance(text)", after_fetch)
+        self.assertIn("speechSynthesis.speak(u)", after_fetch)
+
+    # ------------------------------------------------------------ request validation
+    def test_client_sends_exactly_text_language_voice_and_extra_fields_are_refused(self):
+        page = self.client.get("/raksha/").text
+        bodies = _re.findall(r'fetch\(BASE \+ "/tts".*?body: JSON\.stringify\(\{(.*?)\}\)', page, _re.S)
+        self.assertEqual(len(bodies), 1, "exactly one /tts caller")
+        keys = {k.strip().split(":")[0].strip() for k in bodies[0].split(",")}
+        self.assertEqual(keys, {"text", "language", "voice"})
+        ok = self.tts(scripts.line("ack", "en"), voice="Kavin")
+        self.assertEqual(ok.status_code, 200)
+        for extra in ({"script_id": "connect_1"}, {"key": "ack"}, {"text_override": "Call 112"}, {"ssml": "<x/>"}):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.tts(scripts.line("ack", "en"), **extra).status_code, 422)
+        self.assertEqual(len(self.fake.calls), 1)
+
+    # ------------------------------------------------------------ adversarial input
+    def _spoken_after(self, cid, turns, mode="voice"):
+        said = []
+        for t in turns:
+            out = self.client.post(f"/raksha/call/{cid}/turn",
+                                   json={"text": t, "mode": mode, "synthesize_tts": True}).json()
+            said.append(out["next_utterance"])
+        return said
+
+    def _assert_safe_speech(self, said, hostile):
+        for text in said:
+            self.assertTrue(approved_speech.is_approved_utterance(text) or not text.strip(), text)
+            self.assertEqual(safety_guard.speech_violations(text), [], text)
+            self.assertNotIn(hostile, text)
+            for fragment in ("dispatched", "Go to the roof", "has been sent", "108 ", "Call 112"):
+                self.assertNotIn(fragment, text)
+
+    def test_hostile_typed_location_never_reaches_speech(self):
+        turns = ["My house is on fire", "yes", "no", "", "someone is following me", "near Devaraja Market", "no"]
+        for hostile in _HOSTILE_VARIANTS:
+            for mode in ("voice", "discreet"):
+                with self.subTest(hostile=hostile, mode=mode):
+                    cid = self.client.post("/raksha/call/start", json={"gps_denied": True, "mode": mode}).json()["call_id"]
+                    loc = self.client.post(f"/raksha/call/{cid}/location", json={"manual_label": hostile}).json()
+                    said = [loc.get("next_utterance", "")] + self._spoken_after(cid, turns, mode)
+                    self._assert_safe_speech(said, hostile)
+        for text in _HOSTILE_VARIANTS:
+            self.assertFalse(approved_speech.is_approved_utterance(text) and text != "Sim Hospital A")
+        self.assertRefused(_HOSTILE, "safety_guard")
+        self.assertRefused("Sim Hospital A. Go to the roof now", "not_approved_script")
+        self.assertRefused("Sim Hospital A", "not_approved_script")
+        self.assertTrue(all(approved_speech.is_approved_utterance(c) for c in self.fake.calls))
+
+    def test_hostile_text_spoken_by_caller_is_never_echoed(self):
+        for hostile in _HOSTILE_VARIANTS:
+            cid = self.client.post("/raksha/call/start", json={"gps": MYSURU_GPS}).json()["call_id"]
+            said = self._spoken_after(cid, [hostile, hostile, "yes", hostile])
+            self._assert_safe_speech(said, hostile)
+
+    def test_hostile_responder_edit_never_reaches_speech(self):
+        turns = ["there's a fire in my kitchen", "yes", "no", "", "near Devaraja Market", "no", "someone is following me"]
+        for hostile in _HOSTILE_VARIANTS:
+            for start in ({"gps_denied": True}, {"gps": MYSURU_GPS}):
+                with self.subTest(hostile=hostile, start=start):
+                    cid = self.client.post("/raksha/call/start", json=start).json()["call_id"]
+                    self._spoken_after(cid, ["there's a fire"])
+                    r = self.client.post(f"/raksha/incidents/{cid}/review",
+                                         json={"location_label": hostile, "notes": hostile})
+                    self.assertEqual(r.status_code, 200)
+                    self._assert_safe_speech(self._spoken_after(cid, turns), hostile)
+
+    def test_hostile_text_cannot_become_an_approved_template_value(self):
+        for key, fields in approved_speech.TEMPLATE_VALUES.items():
+            for name, per_lang in fields.items():
+                for lang, values in per_lang.items():
+                    for hostile in _HOSTILE_VARIANTS:
+                        if hostile != "Sim Hospital A" or key != "safe_place_named":
+                            self.assertNotIn(hostile, values, (key, name, lang))
+                    for v in values:
+                        self.assertEqual(safety_guard.speech_violations(v), [], (key, name, v))
+        for lang in ("en", "hi", "kn"):
+            tpl = scripts.LINES["confirm_location"][lang]
+            for hostile in _HOSTILE_VARIANTS:
+                text = tpl.format(place=hostile)
+                self.assertFalse(approved_speech.is_approved_utterance(text), text)
+                r = self.client.post("/raksha/tts", json={"text": text, "language": f"{lang}-IN"})
+                self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.fake.calls, [])
+
+    # ------------------------------------------------------------ real flows stay speakable
+    def test_caller_page_demo_scenarios_produce_only_approved_speech(self):
+        page = self.client.get("/raksha/").text
+        block = page[page.index("const DEMOS = ["):page.index("];", page.index("const DEMOS = ["))]
+        demos = []
+        for raw in _re.findall(r"^\s*(\{ name:.*\}),?\s*$", block, _re.M):
+            demos.append(json.loads(_re.sub(r'([{,]\s*)(\w+):', r'\1"\2":', raw)))
+        self.assertGreaterEqual(len(demos), 7)
+        for d in demos:
+            with self.subTest(demo=d["name"]):
+                mode = d.get("mode", "voice")
+                start = {"gps_denied": True, "mode": mode} if d.get("deny") else {"gps": MYSURU_GPS, "mode": mode}
+                st = self.client.post("/raksha/call/start", json=start).json()
+                said = [st["next_utterance"]]
+                for t in d["turns"]:
+                    body = {"text": t.get("text", ""), "mode": mode, "whisper": bool(d.get("whisper")),
+                            "synthesize_tts": True}
+                    if t.get("dtmf"):
+                        body["dtmf"] = t["dtmf"]
+                    out = self.client.post(f"/raksha/call/{st['call_id']}/turn", json=body).json()
+                    said.append(out["next_utterance"])
+                    if mode == "voice" and out["next_utterance"].strip():
+                        self.assertTrue(out["tts"]["available"], out["tts"])
+                for text in said:
+                    if text.strip():
+                        self.assertTrue(approved_speech.is_approved_utterance(text), text)
+                        self.assertEqual(self.tts(text).status_code, 200)
+
+    def test_existing_scenarios_and_all_14_benchmark_cases_produce_only_approved_speech(self):
+        seen = []
+        orig = _engine.CallSession.output
+
+        def recording(sess, utterance, *a, **k):
+            if utterance and utterance.strip():
+                seen.append(utterance)
+            return orig(sess, utterance, *a, **k)
+
+        # Run the existing classes exactly as they run normally: without this class's TTS patches.
+        for p in self._patches:
+            p.stop()
+        try:
+            with patch.object(_engine.CallSession, "output", recording):
+                res = _incidents.run_evaluation_suite()
+                n_bench = len(seen)
+                loader = unittest.defaultTestLoader
+                suite = unittest.TestSuite([loader.loadTestsFromTestCase(c) for c in
+                                            (DemoScenarios, Situations, MultilingualAndLanguageSwitchingE2ETests,
+                                             SimulationWordingTests)])
+                run = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+        finally:
+            for p in self._patches:  # restored here so tearDown's stop() is the last word
+                p.start()
+        self.assertEqual((res["total_cases"], res["passed_cases"]), (14, 14))
+        self.assertTrue(run.wasSuccessful())
+        self.assertEqual(n_bench, 14, "one recorded reply per benchmark case")
+        bad = sorted({u for u in seen if not approved_speech.is_approved_utterance(u)})
+        self.assertEqual(bad, [], f"{len(bad)} unapproved replies")
+        self.assertGreater(len(set(seen)), 30)
 
 
 if __name__ == "__main__":

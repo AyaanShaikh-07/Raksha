@@ -130,7 +130,7 @@ def format_handover_report(session: CallSession, fmt: str = "markdown") -> Any:
     )
 
     md = f"""# RAKSHA INCIDENT HANDOVER REPORT (SIMULATION)
-> **SIMULATION NOTICE**: Simulation: not connected to real emergency services. No real emergency numbers (112/108/100/101/911) were called and no real service was contacted. All department routing and statuses below are simulated.
+> **SIMULATION NOTICE**: Simulation: not connected to real emergency services. No real emergency number was called and no real service was contacted. All department routing and statuses below are simulated.
 
 ## 1. Incident Overview
 - **Incident ID**: `{rec['incident_id']}` (Call ID: `{rec['call_id']}`)

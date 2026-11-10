@@ -30,6 +30,8 @@ import re
 import urllib.request
 from typing import Any, Callable, Dict, Optional
 
+from . import safety_guard
+
 logger = logging.getLogger("raksha.llm")
 
 DEFAULT_EVON_MODEL = "gnani/gnani-evon-v3.3-30B-A3B"
@@ -95,6 +97,19 @@ def _extract_json(text: str) -> Optional[dict]:
         return None
 
 
+def _iter_strings(obj: Any):
+    """Yields every string key and string value in a parsed JSON object (numbers are skipped)."""
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            yield from _iter_strings(k)
+            yield from _iter_strings(v)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            yield from _iter_strings(v)
+
+
 def validate(obj: Any) -> Optional[dict]:
     """Strictly validates Evon classification output against the permitted JSON schema.
 
@@ -114,6 +129,11 @@ def validate(obj: Any) -> Optional[dict]:
 
     # Reject if the model attempted to generate first-aid / medical treatment or spoken text
     if any(k in obj for k in FORBIDDEN_GENERATION_KEYS):
+        return None
+
+    # Reject outright if any key or value mentions an emergency number or a tel: link
+    # (the 112 notice is UI-only text and is never accepted from the model).
+    if any(not safety_guard.is_clean(t) for t in _iter_strings(obj)):
         return None
 
     raw_conf = obj.get("confidence", 0)

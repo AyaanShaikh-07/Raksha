@@ -393,6 +393,11 @@ DIRECTIONS = {
 
 _UNITS = {"en": ("metres", "kilometres"), "hi": ("मीटर", "किलोमीटर"), "kn": ("ಮೀಟರ್", "ಕಿಲೋಮೀಟರ್")}
 
+# "100 metres" would contain the blocked emergency number 100, so that one distance is spelled
+# out instead of weakening the emergency-number guard.
+# NATIVE-SPEAKER REVIEW REQUIRED: the Hindi and Kannada forms are machine-drafted and unverified.
+HUNDRED_METRES = {"en": "one hundred metres", "hi": "सौ मीटर", "kn": "ನೂರು ಮೀಟರ್"}
+
 # Concise scripted prompts for Discreet Text Mode (explicitly stating simulated routing; not connected to real services)
 DISCREET_LINES = {
     "greeting": {"en": "[Sim] Emergency text mode. Not connected to real emergency services. If real, contact emergency services directly. Type or tap 1/2/3.", "hi": "[Sim] आपातकालीन चैट. वास्तविक आपातकालीन सेवाओं से जुड़ा नहीं. वास्तविक आपातकाल हो तो सीधे आपातकालीन सेवा से संपर्क करें. लिखें या 1/2/3 चुनें.", "kn": "[Sim] ತುರ್ತು ಚಾಟ್. ನಿಜವಾದ ತುರ್ತು ಸೇವೆಗಳಿಗೆ ಸಂಪರ್ಕವಿಲ್ಲ. ನಿಜವಾದ ತುರ್ತು ಪರಿಸ್ಥಿತಿಯಾದರೆ ನೇರವಾಗಿ ತುರ್ತು ಸೇವೆಯನ್ನು ಸಂಪರ್ಕಿಸಿ. ಟೈಪ್ ಮಾಡಿ ಅಥವಾ 1/2/3 ಒತ್ತಿ."},
@@ -443,6 +448,8 @@ def distance_words(km: float, lang: str = "en") -> str:
     m_unit, km_unit = _UNITS[_lang(lang)]
     if km < 1:
         metres = max(50, int(round(km * 1000 / 50.0)) * 50)
+        if metres == 100:
+            return HUNDRED_METRES[_lang(lang)]
         return f"{metres} {m_unit}"
     return f"{km:.1f} {km_unit}"
 
