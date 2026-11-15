@@ -7,6 +7,8 @@ import re
 from typing import Any, Callable, Dict, List, Optional
 
 from conversation.normalizer import normalize_caller_input
+from conversation.dialogue import answer_pending, infer_pending_topic
+from conversation.replies import detect_style, has_native_script, t as reply_t
 from conversation.prompts import build_conversation_messages
 from conversation.response_composer import compose_response
 from conversation.schemas import parse_and_validate_llm_output
@@ -89,7 +91,7 @@ def invoke_groq_conversation(
         urlopen_fn=getattr(client, "_urlopen", None),
     )
 
-    res = groq_client.chat(messages=messages, max_tokens=1200, temperature=0.2, json_mode=True)
+    res = groq_client.chat(messages=messages, max_tokens=700, temperature=0.2, json_mode=True)
     diag: Dict[str, Any] = {
         "http_status": res.http_status,
         "finish_reason": res.finish_reason,
@@ -127,6 +129,43 @@ def invoke_groq_conversation(
     diag["json_parsed"] = True
     diag["validation_error"] = None
     return advice, "ok", diag
+
+
+_SERVICE_NAME_BY_EXT = {1: "police", 2: "ambulance", 3: "fire"}
+
+
+def _svc_display(x: Any) -> str:
+    """Human name for a confirmed service. Services are keyed by integer extension."""
+    if isinstance(x, bool):
+        return "emergency"
+    if isinstance(x, int):
+        return _SERVICE_NAME_BY_EXT.get(x, str(x))
+    if isinstance(x, dict):
+        return str(x.get("name") or x.get("service") or _SERVICE_NAME_BY_EXT.get(x.get("extension"), "emergency"))
+    return str(x)
+
+
+def _next_distinct_reply(state: Dict[str, Any], style: str, last_bot: str, has_resolved_loc: bool) -> str:
+    """Return a content-bearing reply that differs from the previous Raksha message.
+
+    Candidates: the pending question, the missing-location question, the open support question.
+    The style lock applies to every candidate.
+    """
+    candidates: List[str] = []
+    pq = state.get("pending_question")
+    if isinstance(pq, dict) and pq.get("text"):
+        candidates.append(str(pq["text"]))
+    if not has_resolved_loc:
+        candidates.append(reply_t("ask_location", style))
+    candidates.append(reply_t("anything_else", style))
+    candidates.append(reply_t("support_reask", style))
+    for c in candidates:
+        if not c or c.strip() == last_bot.strip():
+            continue
+        if style in ("hinglish", "kanglish") and has_native_script(c):
+            continue
+        return c
+    return reply_t("ask_what_happening", style)
 
 
 class ConversationManager:
@@ -175,6 +214,9 @@ class ConversationManager:
 
         cleaned_caller = (caller_text or "").strip()
         normalized_caller = normalize_caller_input(cleaned_caller)
+        style = detect_style(cleaned_caller, getattr(session, "lang", "en"), previous=state.get("reply_style"))
+        state["reply_style"] = style
+        session.reply_style = style
         if cleaned_caller:
             state["last_original_text"] = cleaned_caller[:500]
             state["last_normalized_text"] = normalized_caller[:500]
@@ -282,6 +324,27 @@ class ConversationManager:
         if ask_loc_consent:
             out["request_location_consent"] = True
 
+        # Raksha's own pending question owns short yes/no answers and status questions: answered from
+        # persisted state, with no LLM call, so one answer always has one outcome.
+        if (
+            cleaned_caller
+            and not critical_override
+            and not getattr(session, "ended", False)
+            and override_reason not in ("call_ended", "human_takeover", "first_aid_guidance", "location_confirmation_gate")
+        ):
+            pending_out = answer_pending(session, state, cleaned_caller, style)
+            if pending_out is not None:
+                deterministic_utterance = pending_out["reply"]
+                critical_override = True
+                override_reason = "pending_answer"
+                if pending_out.get("request_location_consent"):
+                    out["request_location_consent"] = True
+                if hasattr(session, "output"):
+                    refreshed = session.output(deterministic_utterance)
+                    for k in ("location", "services", "recommended_services", "risk_level", "situation", "incident", "awaiting"):
+                        if k in refreshed:
+                            out[k] = refreshed[k]
+
         # Deterministic ETA & dispatch-status handling (never invent an ETA)
         if (
             cleaned_caller
@@ -291,6 +354,7 @@ class ConversationManager:
                 "first_aid_guidance",
                 "location_confirmation_gate",
                 "service_confirmation_reply",
+                "pending_answer",
             )
             and detect_eta_query(cleaned_caller)
         ):
@@ -344,7 +408,7 @@ class ConversationManager:
         # Caller states they do not know their location -> ask permission for device location
         elif (
             ask_loc_consent
-            and override_reason not in ("call_ended", "human_takeover", "first_aid_guidance")
+            and override_reason not in ("call_ended", "human_takeover", "first_aid_guidance", "pending_answer")
         ):
             lang_code = getattr(session, "lang", "en")
             if lang_code == "hi":
@@ -638,346 +702,317 @@ class ConversationManager:
             is_medical_ctx
             and "is anyone hurt, is there a fire, or are you in danger from someone?" in sanitized_reply.lower()
         ):
-            sanitized_reply = "Understood. How high is your fever, and are you able to keep fluids down or feeling faint?"
+            sanitized_reply = reply_t("ask_medical_detail", style)
             final_utterance = sanitized_reply
             out["next_utterance"] = final_utterance
-        # Explicit 10-state emergency lifecycle & WAITING_FOR_HELP / duplicate-response protection
-        low_caller = (cleaned_caller or "").lower().strip()
         loc_info = out.get("location") or {}
         loc_state = str(loc_info.get("location_state") or "")
         has_resolved_loc = bool(
             loc_state in ("CONFIRMED_GPS", "MANUAL_RESOLVED")
             or (loc_info.get("confirmed") and loc_info.get("lat") is not None)
         )
-        # Vague phrases like "near my house" must never count as a resolved location
-        if any(v in low_caller for v in ("near my house", "near home", "around here", "somewhere near")):
-            has_resolved_loc = False
-            if isinstance(loc_info, dict):
-                loc_info["location_state"] = "MANUAL_NEEDS_CLARIFICATION"
-        cur_life = state.get("emergency_lifecycle_state") or "INCIDENT_REPORTED"
-        svc_names = [
-            (str(s.get("name") or s.get("service") or "").lower() if isinstance(s, dict) else ("police" if s == 1 else "ambulance" if s == 2 else "fire" if s == 3 else ""))
-            for s in (confirmed_services or [])
-        ]
-        primary_svc = "police" if any("police" in n for n in svc_names) else ("fire" if any("fire" in n for n in svc_names) else ("ambulance" if svc_names else ""))
-        svc_label = "police assistance" if primary_svc == "police" else ("fire assistance" if primary_svc == "fire" else "ambulance")
-        resp_ack = bool(getattr(session, "responder_acknowledged", False) or state.get("responder_acknowledged"))
+        # Replies answered from state (pending_answer) keep their reply and pending question:
+        # the legacy lifecycle rules below must not rewrite them.
+        if override_reason != "pending_answer":
+            # Explicit 10-state emergency lifecycle & WAITING_FOR_HELP / duplicate-response protection
+            low_caller = (cleaned_caller or "").lower().strip()
+            loc_info = out.get("location") or {}
+            loc_state = str(loc_info.get("location_state") or "")
+            # Vague phrases like "near my house" must never count as a resolved location
+            if any(v in low_caller for v in ("near my house", "near home", "around here", "somewhere near")):
+                has_resolved_loc = False
+                if isinstance(loc_info, dict):
+                    loc_info["location_state"] = "MANUAL_NEEDS_CLARIFICATION"
+            cur_life = state.get("emergency_lifecycle_state") or "INCIDENT_REPORTED"
+            svc_names = [
+                (str(s.get("name") or s.get("service") or "").lower() if isinstance(s, dict) else ("police" if s == 1 else "ambulance" if s == 2 else "fire" if s == 3 else ""))
+                for s in (confirmed_services or [])
+            ]
+            primary_svc = "police" if any("police" in n for n in svc_names) else ("fire" if any("fire" in n for n in svc_names) else ("ambulance" if svc_names else ""))
+            svc_label = "police assistance" if primary_svc == "police" else ("fire assistance" if primary_svc == "fire" else "ambulance")
+            resp_ack = bool(getattr(session, "responder_acknowledged", False) or state.get("responder_acknowledged"))
 
-        has_new_service_this_turn = any(
-            isinstance(s, dict) and s.get("new_this_turn") for s in (confirmed_services or [])
-        )
-        is_symptom_answer = any(
-            w in low_caller for w in ("sweating", "breathless", "chest pain", "fever", "dizzy", "bleeding")
-        )
-        is_explicit_service_confirm = any(
-            w in low_caller for w in ("yes", "confirm", "police", "ambulance", "fire", "हाँ", "ಹೌದು", "haan", "houdu", "zarurat", "chahiye", "beku")
-        )
+            has_new_service_this_turn = any(
+                isinstance(s, dict) and s.get("new_this_turn") for s in (confirmed_services or [])
+            )
+            is_symptom_answer = any(
+                w in low_caller for w in ("sweating", "breathless", "chest pain", "fever", "dizzy", "bleeding")
+            )
+            is_explicit_service_confirm = any(
+                w in low_caller for w in ("yes", "confirm", "police", "ambulance", "fire", "हाँ", "ಹೌದು", "haan", "houdu", "zarurat", "chahiye", "beku")
+            )
 
-        if cur_life == "WAITING_FOR_HELP" and not has_new_service_this_turn:
-            pq = state.get("pending_question") or {}
-            pq_type = pq.get("type") if isinstance(pq, dict) else None
-            if any(p in low_caller for p in ("close", "end session", "resolved", "everything is fine")) or (
-                low_caller in ("no", "nope", "nothing", "nah", "नहीं", "ಇಲ್ಲ")
-            ):
-                state["emergency_lifecycle_state"] = "INCIDENT_CLOSED"
-                state["pending_question"] = None
-                out["session_closed"] = True
-                if resp_ack:
-                    sanitized_reply = f"Your {svc_label} request has been acknowledged and help is on the way. Please stay safe. Take care."
-                else:
-                    sanitized_reply = f"Your {svc_label} request has been recorded. Please stay where you are, stay safe and be patient. Take care."
-            elif pq_type == "anything_else" and low_caller in ("yes", "yeah", "yep", "हाँ", "ಹೌದು"):
-                state["pending_question"] = None
-                sanitized_reply = "What else do you need help with right now?"
-            elif any(p in low_caller for p in ("reached a safe place", "i am safe", "safe now", "help arrived", "police arrived", "ambulance arrived")):
-                state["emergency_lifecycle_state"] = "INCIDENT_RESOLVED"
-                state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
-                sanitized_reply = "I'm glad you are safe. I have updated your incident status. Is there anything else you need right now?"
-            elif any(w in low_caller for w in ("where", "when", "sending", "arrive", "coming", "eta", "status", "how long")):
-                loc_desc = loc_info.get("label") if has_resolved_loc and loc_info.get("label") else "no precise location recorded yet (please share a landmark, street, or tap Allow Location)"
-                ack_desc = "marked as Acknowledged / Help on the way by a responder" if resp_ack else "recorded in Raksha (for immediate real-world help, call 112)"
-                sanitized_reply = f"Your {svc_label} request is {ack_desc}. Recorded location: {loc_desc}. Is there anything else you need right now?"
-                state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
-            elif any(w in low_caller for w in ("bleeding", "worse", "unconscious", "intruder", "fire", "weapon", "danger", "pain")):
-                state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
-                state["handoff_done"] = False
-            else:
-                # Varied non-repeating acknowledgement for greetings, gibberish, or short inputs
-                gibberish_count = int(state.get("waiting_gibberish_count") or 0) + 1
-                state["waiting_gibberish_count"] = gibberish_count
-                if gibberish_count >= 3 and gibberish_count % 3 == 0:
-                    sanitized_reply = "Are you okay? Tap YES if you still need help, NO if you're fine."
-                else:
-                    variants = (
-                        "I'm still here with you. Is there anything else you need right now?",
-                        "I'm listening. Let me know if your situation has changed, or tap NO if you're okay for now.",
-                        "Still connected with you. Tell me if you need anything else, or share a more exact landmark if needed.",
-                    )
-                    last_idx = int(state.get("waiting_variant_idx") or 0)
-                    sanitized_reply = variants[last_idx % len(variants)]
-                    state["waiting_variant_idx"] = last_idx + 1
+            if cur_life == "WAITING_FOR_HELP" and not has_new_service_this_turn:
+                pq = state.get("pending_question") or {}
+                pq_type = pq.get("type") if isinstance(pq, dict) else None
+                if any(p in low_caller for p in ("close", "end session", "resolved", "everything is fine")) or (
+                    low_caller in ("no", "nope", "nothing", "nah", "नहीं", "ಇಲ್ಲ")
+                ):
+                    state["emergency_lifecycle_state"] = "INCIDENT_CLOSED"
+                    state["pending_question"] = None
+                    out["session_closed"] = True
+                    if resp_ack:
+                        sanitized_reply = f"Your {svc_label} request has been acknowledged and help is on the way. Please stay safe. Take care."
+                    else:
+                        sanitized_reply = f"Your {svc_label} request has been recorded. Please stay where you are, stay safe and be patient. Take care."
+                elif pq_type == "anything_else" and low_caller in ("yes", "yeah", "yep", "हाँ", "ಹೌದು"):
+                    state["pending_question"] = None
+                    sanitized_reply = reply_t("support_reask", style)
+                elif any(p in low_caller for p in ("reached a safe place", "i am safe", "safe now", "help arrived", "police arrived", "ambulance arrived")):
+                    state["emergency_lifecycle_state"] = "INCIDENT_RESOLVED"
                     state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-        elif cur_life == "INCIDENT_RESOLVED":
-            if any(p in low_caller for p in ("yes", "close", "end", "ok", "no")):
-                state["emergency_lifecycle_state"] = "INCIDENT_CLOSED"
-                out["session_closed"] = True
-                sanitized_reply = "Understood. This incident is now closed. Stay safe."
-                final_utterance = sanitized_reply
-                out["next_utterance"] = final_utterance
-        elif (
-            confirmed_services
-            and (has_resolved_loc or state.get("location_skipped"))
-            and not state.get("handoff_done")
-            and not is_symptom_answer
-            and (is_explicit_service_confirm or (override_reason != "intruder_safety_guidance" and getattr(session, "turn", 0) >= 2))
-        ):
-            state["handoff_done"] = True
-            state["emergency_lifecycle_state"] = "WAITING_FOR_HELP"
-            state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
-            if has_resolved_loc:
-                sanitized_reply = f"Your {svc_label} request has been recorded with the location you provided. Is there anything else you need right now?"
-            else:
-                sanitized_reply = f"Your {svc_label} request has been recorded without a precise location. Is there anything else you need right now?"
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-        elif confirmed_services and not has_resolved_loc and not state.get("location_skipped"):
-            state["emergency_lifecycle_state"] = "LOCATION_PENDING"
-            _ps = state.get("pending_script")
-            _pq_type = (state.get("pending_question") or {}).get("type") if isinstance(state.get("pending_question"), dict) else None
-            if state.get("gps_consent_asked") and low_caller in ("yes", "haan", "हाँ", "ಹೌದು", "houdu", "ok"):
-                out["request_location_consent"] = True
-                _yc = state.get("gps_consent_yes_count", 0) + 1
-                state["gps_consent_yes_count"] = _yc
-                if _yc >= 2:
-                    out["highlight_allow_location"] = True
-                if _ps == "hinglish":
-                    sanitized_reply = (
-                        "Neeche chamakte ALLOW LOCATION button ko dabayein ya apna address likhein."
-                        if _yc >= 2 else
-                        "Kripya screen par ALLOW LOCATION dabayein ya apna address/landmark likhein."
-                    )
-                elif _ps == "hi":
-                    sanitized_reply = "कृपया स्क्रीन पर ALLOW LOCATION दबाएँ या अपना पता/लैंडमार्क लिखें।"
-                elif _ps == "kn":
-                    sanitized_reply = "ದಯವಿಟ್ಟು ಪರದೆಯ ಮೇಲೆ ALLOW LOCATION ಒತ್ತಿ ಅಥವಾ ನಿಮ್ಮ ವಿಳಾಸ/ಲ್ಯಾಂಡ್‌ಮಾರ್ಕ್ ಬರೆಯಿರಿ."
-                elif _ps == "kanglish":
-                    sanitized_reply = "Dayavittu screen mele ALLOW LOCATION otti athava nimma address/landmark bareyiri."
+                    sanitized_reply = reply_t("gate_thanks_safe", style)
+                elif any(w in low_caller for w in ("where", "when", "sending", "arrive", "coming", "eta", "status", "how long")):
+                    loc_desc = loc_info.get("label") if has_resolved_loc and loc_info.get("label") else "your location (share a landmark or tap ALLOW LOCATION)"
+                    status_key = "status_acknowledged" if resp_ack else "status_recorded"
+                    sanitized_reply = reply_t(status_key, style, service=primary_svc or "emergency", loc=loc_desc) + " " + reply_t("anything_else", style)
+                    state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
+                elif any(w in low_caller for w in ("bleeding", "worse", "unconscious", "intruder", "fire", "weapon", "danger", "pain")):
+                    state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
+                    state["handoff_done"] = False
                 else:
-                    sanitized_reply = (
-                        "Tap the highlighted ALLOW LOCATION button below, or type your street/landmark."
-                        if _yc >= 2 else
-                        "Please tap ALLOW LOCATION on the screen or type your address or landmark."
-                    )
+                    # Varied non-repeating acknowledgement for greetings, gibberish, or short inputs
+                    gibberish_count = int(state.get("waiting_gibberish_count") or 0) + 1
+                    state["waiting_gibberish_count"] = gibberish_count
+                    if gibberish_count >= 3 and gibberish_count % 3 == 0:
+                        sanitized_reply = "Are you okay? Tap YES if you still need help, NO if you're fine."
+                    else:
+                        sanitized_reply = reply_t("support_reask", style)
+                        state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
                 final_utterance = sanitized_reply
                 out["next_utterance"] = final_utterance
-            elif state.get("gps_consent_asked") and cleaned_caller and "[silence]" not in low_caller and low_caller not in ("no", "nahi", "illa", "नहीं", "ಇಲ್ಲ"):
-                loc_res = session.update_location(manual_label=cleaned_caller)
-                if isinstance(loc_res, dict) and loc_res.get("location"):
-                    out["location"] = loc_res["location"]
-                state["emergency_lifecycle_state"] = "WAITING_FOR_HELP"
+            elif cur_life == "INCIDENT_RESOLVED":
+                if any(p in low_caller for p in ("yes", "close", "end", "ok", "no")):
+                    state["emergency_lifecycle_state"] = "INCIDENT_CLOSED"
+                    out["session_closed"] = True
+                    sanitized_reply = "Understood. This incident is now closed. Stay safe."
+                    final_utterance = sanitized_reply
+                    out["next_utterance"] = final_utterance
+            elif (
+                confirmed_services
+                and (has_resolved_loc or state.get("location_skipped"))
+                and not state.get("handoff_done")
+                and not is_symptom_answer
+                and (is_explicit_service_confirm or (override_reason != "intruder_safety_guidance" and getattr(session, "turn", 0) >= 2))
+            ):
                 state["handoff_done"] = True
-                if _ps == "hinglish":
-                    sanitized_reply = f"Aapka location ({cleaned_caller}) record kar liya gaya hai aur police sahayata request darj ho gayi hai. Kripya surakshit rahein."
-                elif _ps == "kanglish":
-                    sanitized_reply = f"Nimma sthalavannu ({cleaned_caller}) record maadalagide mattu police sahaya vinanti daakhalagide. Dayavittu surakshitavagiri."
-                elif _ps == "hi":
-                    sanitized_reply = f"आपका स्थान ({cleaned_caller}) दर्ज कर लिया गया है और सहायता अनुरोध रिकॉर्ड हो गया है। कृपया सुरक्षित रहें।"
-                elif _ps == "kn":
-                    sanitized_reply = f"ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ({cleaned_caller}) ದಾಖಲಿಸಲಾಗಿದೆ ಮತ್ತು ಸಹಾಯ ವಿನಂತಿ ದಾಖಲಾಗಿದೆ. ದಯವಿಟ್ಟು ಸುರಕ್ಷಿತವಾಗಿರಿ."
+                state["emergency_lifecycle_state"] = "WAITING_FOR_HELP"
+                state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
+                if has_resolved_loc:
+                    sanitized_reply = f"Your {svc_label} request has been recorded with the location you provided. Is there anything else you need right now?"
                 else:
-                    sanitized_reply = f"Your location ({cleaned_caller}) has been recorded and your assistance request is logged. Please stay safe."
+                    sanitized_reply = f"Your {svc_label} request has been recorded without a precise location. Is there anything else you need right now?"
                 final_utterance = sanitized_reply
                 out["next_utterance"] = final_utterance
-            elif (is_explicit_service_confirm or (not critical_override and "service request has been recorded" in sanitized_reply.lower())):
+            elif confirmed_services and not has_resolved_loc and not state.get("location_skipped"):
+                state["emergency_lifecycle_state"] = "LOCATION_PENDING"
+                _ps = state.get("pending_script")
+                _pq_type = (state.get("pending_question") or {}).get("type") if isinstance(state.get("pending_question"), dict) else None
+                if state.get("gps_consent_asked") and low_caller in ("yes", "haan", "हाँ", "ಹೌದು", "houdu", "ok"):
+                    out["request_location_consent"] = True
+                    _yc = state.get("gps_consent_yes_count", 0) + 1
+                    state["gps_consent_yes_count"] = _yc
+                    if _yc >= 2:
+                        out["highlight_allow_location"] = True
+                    if _ps == "hinglish":
+                        sanitized_reply = (
+                            "Neeche chamakte ALLOW LOCATION button ko dabayein ya apna address likhein."
+                            if _yc >= 2 else
+                            "Kripya screen par ALLOW LOCATION dabayein ya apna address/landmark likhein."
+                        )
+                    elif _ps == "hi":
+                        sanitized_reply = "कृपया स्क्रीन पर ALLOW LOCATION दबाएँ या अपना पता/लैंडमार्क लिखें।"
+                    elif _ps == "kn":
+                        sanitized_reply = "ದಯವಿಟ್ಟು ಪರದೆಯ ಮೇಲೆ ALLOW LOCATION ಒತ್ತಿ ಅಥವಾ ನಿಮ್ಮ ವಿಳಾಸ/ಲ್ಯಾಂಡ್‌ಮಾರ್ಕ್ ಬರೆಯಿರಿ."
+                    elif _ps == "kanglish":
+                        sanitized_reply = "Dayavittu screen mele ALLOW LOCATION otti athava nimma address/landmark bareyiri."
+                    else:
+                        sanitized_reply = (
+                            "Tap the highlighted ALLOW LOCATION button below, or type your street/landmark."
+                            if _yc >= 2 else
+                            "Please tap ALLOW LOCATION on the screen or type your address or landmark."
+                        )
+                    final_utterance = sanitized_reply
+                    out["next_utterance"] = final_utterance
+                elif state.get("gps_consent_asked") and cleaned_caller and "[silence]" not in low_caller and low_caller not in ("no", "nahi", "illa", "नहीं", "ಇಲ್ಲ"):
+                    loc_res = session.update_location(manual_label=cleaned_caller)
+                    if isinstance(loc_res, dict) and loc_res.get("location"):
+                        out["location"] = loc_res["location"]
+                    state["emergency_lifecycle_state"] = "WAITING_FOR_HELP"
+                    state["handoff_done"] = True
+                    if _ps == "hinglish":
+                        sanitized_reply = f"Aapka location ({cleaned_caller}) record kar liya gaya hai aur police sahayata request darj ho gayi hai. Kripya surakshit rahein."
+                    elif _ps == "kanglish":
+                        sanitized_reply = f"Nimma sthalavannu ({cleaned_caller}) record maadalagide mattu police sahaya vinanti daakhalagide. Dayavittu surakshitavagiri."
+                    elif _ps == "hi":
+                        sanitized_reply = f"आपका स्थान ({cleaned_caller}) दर्ज कर लिया गया है और सहायता अनुरोध रिकॉर्ड हो गया है। कृपया सुरक्षित रहें।"
+                    elif _ps == "kn":
+                        sanitized_reply = f"ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ({cleaned_caller}) ದಾಖಲಿಸಲಾಗಿದೆ ಮತ್ತು ಸಹಾಯ ವಿನಂತಿ ದಾಖಲಾಗಿದೆ. ದಯವಿಟ್ಟು ಸುರಕ್ಷಿತವಾಗಿರಿ."
+                    else:
+                        sanitized_reply = f"Your location ({cleaned_caller}) has been recorded and your assistance request is logged. Please stay safe."
+                    final_utterance = sanitized_reply
+                    out["next_utterance"] = final_utterance
+                elif (is_explicit_service_confirm or (not critical_override and "service request has been recorded" in sanitized_reply.lower())):
+                    state["gps_consent_asked"] = True
+                    state["pending_question"] = {"type": "gps_consent", "topic": "gps_consent"}
+                    out["request_location_consent"] = True
+                    if _ps == "hinglish":
+                        sanitized_reply = "Kya Raksha aapki sahayata ke liye aapka current location le sakta hai?"
+                    elif _ps == "hi":
+                        sanitized_reply = "क्या रक्शा आपकी सहायता के लिए आपका वर्तमान स्थान (लोकेशन) प्राप्त कर सकता है?"
+                    elif _ps == "kn":
+                        sanitized_reply = "ನಿಮ್ಮ ಸಹಾಯ ವಿನಂತಿಗಾಗಿ ರಕ್ಷಾ ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಪಡೆಯಬಹುದೇ?"
+                    else:
+                        sanitized_reply = "May Raksha access your current location to include it with your assistance request?"
+                    final_utterance = sanitized_reply
+                    out["next_utterance"] = final_utterance
+            elif getattr(session, "recommended_services", None):
+                state["emergency_lifecycle_state"] = "SERVICE_CONFIRMATION_PENDING"
+            elif state.get("facts", {}).get("incident_type") or getattr(session, "symptoms", None):
+                state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
+
+            # Duplicate-response protection for repeated intruder/hiding instruction
+            prev_bot_msgs = [m.get("text", "") for m in log if m.get("role") == "raksha"]
+            if prev_bot_msgs and sanitized_reply and sanitized_reply.strip() == prev_bot_msgs[-1].strip():
+                low_rep = sanitized_reply.lower()
+                if "stay locked" in low_rep or "leave quietly" in low_rep:
+                    sanitized_reply = reply_t("ask_location", style)
+                    final_utterance = sanitized_reply
+                    out["next_utterance"] = final_utterance
+
+            # Deterministic emergency fallback when Groq is unavailable and clear emergency keywords are present
+            _active_inc_type = state.get("facts", {}).get("incident_type") or getattr(session, "incident_type", None)
+            _active_svc = out.get("service_needed") or getattr(session, "service_needed", None)
+            if state.get("awaiting_ambulance_confirm") and is_explicit_service_confirm and not has_resolved_loc:
+                state["awaiting_ambulance_confirm"] = False
+                state["emergency_lifecycle_state"] = "LOCATION_PENDING"
                 state["gps_consent_asked"] = True
                 state["pending_question"] = {"type": "gps_consent", "topic": "gps_consent"}
                 out["request_location_consent"] = True
-                if _ps == "hinglish":
-                    sanitized_reply = "Kya Raksha aapki sahayata ke liye aapka current location le sakta hai?"
+                sanitized_reply = "May Raksha access your current location to include it with your assistance request?"
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
+            elif state.get("scene_safety_asked") and not state.get("awaiting_ambulance_confirm") and low_caller in ("yes", "yes.", "yeah", "yep"):
+                state["awaiting_ambulance_confirm"] = True
+                state["emergency_lifecycle_state"] = "SERVICE_CONFIRMATION_PENDING"
+                sanitized_reply = "I recommend medical assistance. I'll request an ambulance for you. Confirm?"
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
+            if (
+                not _active_inc_type
+                and not _active_svc
+                and any(kw in low_caller for kw in ("mere ghar", "ghar me koi", "madad ki zarurat", "koi ghus", "bachao", "darr lag", "nanna mane", "manege yaaro", "sahaya beku", "bhaya", "मदद", "घर में कोई", "बचाओ", "ಮನೆಗೆ", "ಸಹಾಯ", "ಯಾರೋ"))
+            ):
+                state.setdefault("facts", {})["incident_type"] = "danger"
+                state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
+                state["awaiting_police_confirm"] = True
+                if any(0x0C80 <= ord(ch) <= 0x0CFF for ch in (cleaned_caller or "")):
+                    state["pending_script"] = "kn"
+                    sanitized_reply = "ದಯವಿಟ್ಟು ಸುರಕ್ಷಿತ ಮತ್ತು ಬಾಗಿಲು ಹಾಕಿದ ಕೋಣೆಯಲ್ಲಿರಿ. ಒಳನುಗ್ಗಿದವರನ್ನು ಎದುರಿಸಬೇಡಿ. ಪೊಲೀಸ್ ಸಹಾಯವನ್ನು ವಿನಂತಿಸಲೇ? ದೃಢೀಕರಿಸಿ."
+                elif any(kw in low_caller for kw in ("nanna mane", "manege yaaro", "sahaya beku", "bhaya")):
+                    state["pending_script"] = "kanglish"
+                    sanitized_reply = "Dayavittu surakshita mattu baagilu haakida koneyalliri. Olanuggidavarannu edurisabedi. Police sahayavannu vinantisale? Drudhikarisi."
+                elif any(0x0900 <= ord(ch) <= 0x097F for ch in (cleaned_caller or "")):
+                    state["pending_script"] = "hi"
+                    sanitized_reply = "कृपया सुरक्षित और बंद कमरे में रहें। किसी का सामना न करें। क्या मैं पुलिस सहायता का अनुरोध करूँ? कृपया पुष्टि करें।"
+                else:
+                    state["pending_script"] = "hinglish"
+                    sanitized_reply = "Kripya surakshit aur band kamre mein rahein. Kisi ka saamna na karein. Kya main police sahayata ka anurodh karun? Kripya pushti karein."
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
+            elif state.get("awaiting_police_confirm") and is_explicit_service_confirm and not has_resolved_loc:
+                state["awaiting_police_confirm"] = False
+                state["emergency_lifecycle_state"] = "LOCATION_PENDING"
+                state["gps_consent_asked"] = True
+                state["pending_question"] = {"type": "gps_consent", "topic": "gps_consent"}
+                out["request_location_consent"] = True
+                _ps = state.get("pending_script")
+                if _ps == "kn":
+                    sanitized_reply = "ನಿಮ್ಮ ಸಹಾಯ ವಿನಂತಿಗಾಗಿ ರಕ್ಷಾ ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಪಡೆಯಬಹುದೇ?"
+                elif _ps == "kanglish":
+                    sanitized_reply = "Nimma sahaya vinantigagi Raksha nimma prastuta sthalavannu padeyabahude?"
                 elif _ps == "hi":
                     sanitized_reply = "क्या रक्शा आपकी सहायता के लिए आपका वर्तमान स्थान (लोकेशन) प्राप्त कर सकता है?"
-                elif _ps == "kn":
-                    sanitized_reply = "ನಿಮ್ಮ ಸಹಾಯ ವಿನಂತಿಗಾಗಿ ರಕ್ಷಾ ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಪಡೆಯಬಹುದೇ?"
                 else:
-                    sanitized_reply = "May Raksha access your current location to include it with your assistance request?"
+                    sanitized_reply = "Kya Raksha aapki sahayata ke liye aapka current location le sakta hai?"
                 final_utterance = sanitized_reply
                 out["next_utterance"] = final_utterance
-        elif getattr(session, "recommended_services", None):
-            state["emergency_lifecycle_state"] = "SERVICE_CONFIRMATION_PENDING"
-        elif state.get("facts", {}).get("incident_type") or getattr(session, "symptoms", None):
-            state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
-
-        # Duplicate-response protection for repeated intruder/hiding instruction
-        prev_bot_msgs = [m.get("text", "") for m in log if m.get("role") == "raksha"]
-        if prev_bot_msgs and sanitized_reply and sanitized_reply.strip() == prev_bot_msgs[-1].strip():
-            low_rep = sanitized_reply.lower()
-            if "stay locked" in low_rep or "leave quietly" in low_rep:
-                sanitized_reply = "I'm still here with you. Please share your location or let me know if you can safely confirm police assistance."
+            elif not _active_inc_type and not _active_svc and any(
+                kw in low_caller for kw in ("accident", "broke my", "broken", "injured", "injury", "bleeding", "unconscious", "breathing", "chest pain", "dard", "chot", "khoon", "behosh", "दर्द", "चोट", "खून", "ಅಪಘಾತ", "ರಕ್ತ", "ನೋವು")
+            ):
+                state.setdefault("facts", {})["incident_type"] = "medical"
+                state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
+                if not state.get("scene_safety_asked"):
+                    state["scene_safety_asked"] = True
+                    sanitized_reply = "I'm sorry to hear that. Is the scene safe from traffic or other hazards?"
+                else:
+                    sanitized_reply = "I recommend medical assistance. I'll request an ambulance for you. Confirm?"
                 final_utterance = sanitized_reply
                 out["next_utterance"] = final_utterance
 
-        # Deterministic emergency fallback when Groq is unavailable and clear emergency keywords are present
-        _active_inc_type = state.get("facts", {}).get("incident_type") or getattr(session, "incident_type", None)
-        _active_svc = out.get("service_needed") or getattr(session, "service_needed", None)
-        if state.get("awaiting_ambulance_confirm") and is_explicit_service_confirm and not has_resolved_loc:
-            state["awaiting_ambulance_confirm"] = False
-            state["emergency_lifecycle_state"] = "LOCATION_PENDING"
-            state["gps_consent_asked"] = True
-            state["pending_question"] = {"type": "gps_consent", "topic": "gps_consent"}
-            out["request_location_consent"] = True
-            sanitized_reply = "May Raksha access your current location to include it with your assistance request?"
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-        elif state.get("scene_safety_asked") and not state.get("awaiting_ambulance_confirm") and low_caller in ("yes", "yes.", "yeah", "yep"):
-            state["awaiting_ambulance_confirm"] = True
-            state["emergency_lifecycle_state"] = "SERVICE_CONFIRMATION_PENDING"
-            sanitized_reply = "I recommend medical assistance. I'll request an ambulance for you. Confirm?"
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-        if (
-            not _active_inc_type
-            and not _active_svc
-            and any(kw in low_caller for kw in ("mere ghar", "ghar me koi", "madad ki zarurat", "koi ghus", "bachao", "darr lag", "nanna mane", "manege yaaro", "sahaya beku", "bhaya", "मदद", "घर में कोई", "बचाओ", "ಮನೆಗೆ", "ಸಹಾಯ", "ಯಾರೋ"))
-        ):
-            state.setdefault("facts", {})["incident_type"] = "danger"
-            state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
-            state["awaiting_police_confirm"] = True
-            if any(0x0C80 <= ord(ch) <= 0x0CFF for ch in (cleaned_caller or "")):
-                state["pending_script"] = "kn"
-                sanitized_reply = "ದಯವಿಟ್ಟು ಸುರಕ್ಷಿತ ಮತ್ತು ಬಾಗಿಲು ಹಾಕಿದ ಕೋಣೆಯಲ್ಲಿರಿ. ಒಳನುಗ್ಗಿದವರನ್ನು ಎದುರಿಸಬೇಡಿ. ಪೊಲೀಸ್ ಸಹಾಯವನ್ನು ವಿನಂತಿಸಲೇ? ದೃಢೀಕರಿಸಿ."
-            elif any(kw in low_caller for kw in ("nanna mane", "manege yaaro", "sahaya beku", "bhaya")):
-                state["pending_script"] = "kanglish"
-                sanitized_reply = "Dayavittu surakshita mattu baagilu haakida koneyalliri. Olanuggidavarannu edurisabedi. Police sahayavannu vinantisale? Drudhikarisi."
-            elif any(0x0900 <= ord(ch) <= 0x097F for ch in (cleaned_caller or "")):
-                state["pending_script"] = "hi"
-                sanitized_reply = "कृपया सुरक्षित और बंद कमरे में रहें। किसी का सामना न करें। क्या मैं पुलिस सहायता का अनुरोध करूँ? कृपया पुष्टि करें।"
-            else:
-                state["pending_script"] = "hinglish"
-                sanitized_reply = "Kripya surakshit aur band kamre mein rahein. Kisi ka saamna na karein. Kya main police sahayata ka anurodh karun? Kripya pushti karein."
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-        elif state.get("awaiting_police_confirm") and is_explicit_service_confirm and not has_resolved_loc:
-            state["awaiting_police_confirm"] = False
-            state["emergency_lifecycle_state"] = "LOCATION_PENDING"
-            state["gps_consent_asked"] = True
-            state["pending_question"] = {"type": "gps_consent", "topic": "gps_consent"}
-            out["request_location_consent"] = True
-            _ps = state.get("pending_script")
-            if _ps == "kn":
-                sanitized_reply = "ನಿಮ್ಮ ಸಹಾಯ ವಿನಂತಿಗಾಗಿ ರಕ್ಷಾ ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಪಡೆಯಬಹುದೇ?"
-            elif _ps == "kanglish":
-                sanitized_reply = "Nimma sahaya vinantigagi Raksha nimma prastuta sthalavannu padeyabahude?"
-            elif _ps == "hi":
-                sanitized_reply = "क्या रक्शा आपकी सहायता के लिए आपका वर्तमान स्थान (लोकेशन) प्राप्त कर सकता है?"
-            else:
-                sanitized_reply = "Kya Raksha aapki sahayata ke liye aapka current location le sakta hai?"
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-        elif not _active_inc_type and not _active_svc and any(
-            kw in low_caller for kw in ("accident", "broke my", "broken", "injured", "injury", "bleeding", "unconscious", "breathing", "chest pain", "dard", "chot", "khoon", "behosh", "दर्द", "चोट", "खून", "ಅಪಘಾತ", "ರಕ್ತ", "ನೋವು")
-        ):
-            state.setdefault("facts", {})["incident_type"] = "medical"
-            state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
-            if not state.get("scene_safety_asked"):
-                state["scene_safety_asked"] = True
-                sanitized_reply = "I'm sorry to hear that. Is the scene safe from traffic or other hazards?"
-            else:
-                sanitized_reply = "I recommend medical assistance. I'll request an ambulance for you. Confirm?"
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-
-        # Fire-context guard: never reset an active fire conversation to the generic category question
-        is_fire_ctx = (
-            state.get("facts", {}).get("incident_type") == "fire"
-            or any(r == 3 or (isinstance(r, dict) and r.get("extension") == 3) for r in (getattr(session, "recommended_services", None) or []))
-            or any(w in low_caller for w in ("fire", "trapped", "smoke", "burning"))
-        )
-        if is_fire_ctx and "is anyone hurt, is there a fire, or are you in danger from someone?" in sanitized_reply.lower():
-            state.setdefault("facts", {})["incident_type"] = "fire"
-            sanitized_reply = "I recommend fire brigade assistance. I'll request a fire truck for you. Confirm?"
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-
-        # Casual / non-emergency guard: if no emergency category or service is active and the
-        # fallback asks for Police/Ambulance/Fire, keep the conversation casual and helpful.
-        _active_inc_type = state.get("facts", {}).get("incident_type") or getattr(session, "incident_type", None)
-        if not _active_inc_type and not _active_svc and sanitized_reply and "police, an ambulance, or fire" in sanitized_reply.lower():
-            sanitized_reply = "I'm here if you want to chat, or let me know anytime if you need help."
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-
-        # Script-lock guard: if caller started in Hinglish/Kanglish, never emit Devanagari/Kannada or English fallbacks
-        if ("[silence]" in low_caller or not low_caller) and (state.get("gps_consent_asked") or state.get("pending_question")):
-            if state.get("silence_reprompted"):
-                sanitized_reply = ""
-            else:
-                state["silence_reprompted"] = True
-                ps = state.get("pending_script")
-                if ps == "hinglish":
-                    sanitized_reply = "Main yahin hoon. Kripya neeche ALLOW LOCATION dabayein ya apna address likhein."
-                elif ps == "kanglish":
-                    sanitized_reply = "Naanu illiye iddene. Dayavittu kelage ALLOW LOCATION otti athava nimma address bareyiri."
-                else:
-                    sanitized_reply = "I'm still here. Please tap ALLOW LOCATION below or type your address."
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-        elif cleaned_caller and "[silence]" not in low_caller:
-            state["silence_reprompted"] = False
-
-        _svcs = confirmed_services or state.get("recommended_services") or getattr(session, "recommended_services", None) or []
-        if any(k in low_caller for k in ("where is the ambulance", "where is ambulance", "where is the police", "where is the fire", "how long", "eta")) or (_svcs and any(k in low_caller for k in ("where is", "status", "coming", "arrived"))):
-            svc_label = ", ".join(_svcs) if _svcs else "emergency"
-            loc_info = state.get("location") or {}
-            loc_desc = loc_info.get("label") or "your recorded location"
-            resp_ack = bool(state.get("responder_acknowledged") or getattr(session, "responder_acknowledged", False))
-            if resp_ack:
-                sanitized_reply = f"A responder has acknowledged your {svc_label} request for {loc_desc} and help is on the way. For immediate real-world help, call 112."
-            else:
-                sanitized_reply = f"Your {svc_label} request for {loc_desc} is recorded in Raksha (not yet marked Acknowledged by a responder). For immediate real-world help, please call 112."
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-            out["conversation_reply"] = sanitized_reply
-            return out
-
-        if any(k in low_caller for k in ("no people", "nobody here", "driving", "in a car", "in my car", "being followed")) and ("will not arrange" in (sanitized_reply or "").lower() or "not want that service" in (sanitized_reply or "").lower()):
-            sanitized_reply = (
-                "Do not stop in an isolated place and do not drive home. Keep your doors locked, "
-                "drive to the nearest police station or a busy, well-lit public place, and call 112 hands-free only if safe. "
-                "Would you like me to request police assistance?"
+            # Fire-context guard: never reset an active fire conversation to the generic category question
+            is_fire_ctx = (
+                state.get("facts", {}).get("incident_type") == "fire"
+                or any(r == 3 or (isinstance(r, dict) and r.get("extension") == 3) for r in (getattr(session, "recommended_services", None) or []))
+                or any(w in low_caller for w in ("fire", "trapped", "smoke", "burning"))
             )
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-            state["pending_question"] = {"type": "service_confirm", "topic": "service_confirmation"}
+            if is_fire_ctx and "is anyone hurt, is there a fire, or are you in danger from someone?" in sanitized_reply.lower():
+                state.setdefault("facts", {})["incident_type"] = "fire"
+                sanitized_reply = "I recommend fire brigade assistance. I'll request a fire truck for you. Confirm?"
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
 
-        _low_rep = (sanitized_reply or "").lower()
-        if state.get("pending_script") == "hinglish" and sanitized_reply and (
-            any(0x0900 <= ord(ch) <= 0x097F for ch in sanitized_reply)
-            or any(p in _low_rep for p in ("which area or main road", "is anyone hurt, is there a fire", "i'm here if you want to chat", "may raksha access your current location"))
-        ):
-            if "[silence]" in low_caller or not low_caller:
-                sanitized_reply = "Main yahin hoon. Abhi aapko kis madad ki zarurat hai?"
-            elif "which area or main road" in _low_rep:
-                sanitized_reply = "Kripya apna exact address, area ya landmark batayein, ya ALLOW LOCATION dabayein."
-            elif "i'm here if you want to chat" in _low_rep:
-                sanitized_reply = "Main yahin hoon. Kya aapko koi medical, police ya fire sahayata chahiye?"
-            else:
-                sanitized_reply = "Main yahin hoon. Kripya apni sthiti batayein ya ALLOW LOCATION dabayein."
-            final_utterance = sanitized_reply
-            out["next_utterance"] = final_utterance
-        elif state.get("pending_script") == "kanglish" and sanitized_reply and (
-            any(0x0C80 <= ord(ch) <= 0x0CFF for ch in sanitized_reply)
-            or any(p in _low_rep for p in ("which area or main road", "is anyone hurt, is there a fire", "i'm here if you want to chat", "may raksha access your current location"))
-        ):
-            if "[silence]" in low_caller or not low_caller:
-                sanitized_reply = "Naanu illiye iddene. Eega nimage yava sahaya beku?"
-            elif "which area or main road" in _low_rep:
-                sanitized_reply = "Dayavittu nimma exact address, area athava landmark tilisi, athava ALLOW LOCATION otti."
-            elif "i'm here if you want to chat" in _low_rep:
-                sanitized_reply = "Naanu illiye iddene. Nimage yavaudadaru medical, police athava fire sahaya beka?"
-            else:
-                sanitized_reply = "Naanu illiye iddene. Dayavittu nimma sthiti tilisi athava ALLOW LOCATION otti."
+            # Casual / non-emergency guard: if no emergency category or service is active and the
+            # fallback asks for Police/Ambulance/Fire, keep the conversation casual and helpful.
+            _active_inc_type = state.get("facts", {}).get("incident_type") or getattr(session, "incident_type", None)
+            if not _active_inc_type and not _active_svc and sanitized_reply and "police, an ambulance, or fire" in sanitized_reply.lower():
+                sanitized_reply = "I'm here if you want to chat, or let me know anytime if you need help."
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
+
+            # Script-lock guard: if caller started in Hinglish/Kanglish, never emit Devanagari/Kannada or English fallbacks
+            if ("[silence]" in low_caller or not low_caller) and (state.get("gps_consent_asked") or state.get("pending_question")):
+                if state.get("silence_reprompted"):
+                    sanitized_reply = ""
+                else:
+                    state["silence_reprompted"] = True
+                    sanitized_reply = reply_t("ask_location", style)
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
+            elif cleaned_caller and "[silence]" not in low_caller:
+                state["silence_reprompted"] = False
+
+            _svcs = confirmed_services or state.get("recommended_services") or getattr(session, "recommended_services", None) or []
+            if any(k in low_caller for k in ("where is the ambulance", "where is ambulance", "where is the police", "where is the fire", "how long", "eta")) or (_svcs and any(k in low_caller for k in ("where is", "status", "coming", "arrived"))):
+                loc_info = state.get("location") or {}
+                loc_text = loc_info.get("label") or (state.get("facts") or {}).get("location") or "your location (share a landmark or tap ALLOW LOCATION)"
+                resp_ack = bool(state.get("responder_acknowledged") or getattr(session, "responder_acknowledged", False))
+                status_key = "status_acknowledged" if resp_ack else "status_recorded"
+                sanitized_reply = reply_t(status_key, style, service=primary_svc or "emergency", loc=loc_text) + " " + reply_t("anything_else", style)
+                state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
+                out["conversation_reply"] = sanitized_reply
+
+            if any(k in low_caller for k in ("no people", "nobody here", "driving", "in a car", "in my car", "being followed")) and ("will not arrange" in (sanitized_reply or "").lower() or "not want that service" in (sanitized_reply or "").lower()):
+                sanitized_reply = (
+                    "Do not stop in an isolated place and do not drive home. Keep your doors locked, "
+                    "drive to the nearest police station or a busy, well-lit public place, and call 112 hands-free only if safe. "
+                    "Would you like me to request police assistance?"
+                )
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
+                state["pending_question"] = {"type": "service_confirm", "topic": "service_confirmation"}
+
+            if style in ("hinglish", "kanglish") and sanitized_reply and has_native_script(sanitized_reply):
+                sanitized_reply = reply_t("ask_location" if not has_resolved_loc else "anything_else", style)
+                final_utterance = sanitized_reply
+                out["next_utterance"] = final_utterance
+
+        last_bot = next((m.get("text", "") for m in reversed(log) if m.get("role") == "raksha"), None)
+        if sanitized_reply and last_bot and sanitized_reply.strip() == last_bot.strip():
+            location_known = has_resolved_loc or bool((state.get("facts") or {}).get("location"))
+            sanitized_reply = _next_distinct_reply(state, style, last_bot, location_known)
             final_utterance = sanitized_reply
             out["next_utterance"] = final_utterance
 
@@ -998,6 +1033,7 @@ class ConversationManager:
             else (
                 state.get("pending_question")
                 if override_reason in (
+                    "pending_answer",
                     "location_confirmation_gate",
                     "location_consent_declined",
                     "location_consent_prompt_button",
@@ -1007,6 +1043,10 @@ class ConversationManager:
                 else None
             )
         )
+        if nq is None and final_utterance:
+            inferred = infer_pending_topic(final_utterance)
+            if inferred:
+                nq = {"topic": inferred, "text": final_utterance}
         record_raksha_message(session, final_utterance, next_question=nq)
 
         self._update_escalation(session)

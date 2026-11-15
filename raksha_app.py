@@ -4586,12 +4586,9 @@ class CallSession:
             ):
                 loc_label = getattr(self, "_pending_location_label", None) or getattr(self, "location_address", None) or "your current location"
                 lang_code = getattr(self, "lang", "en")
-                if lang_code == "hi":
-                    reply = f"आपकी लोकेशन {loc_label} प्रतीत होती है। क्या यह सही है?"
-                elif lang_code == "kn":
-                    reply = f"ನಿಮ್ಮ ಸ್ಥಳವು {loc_label} ಎಂದು ತೋರುತ್ತಿದೆ. ಇದು ಸರಿಯಾಗಿದೆಯೇ?"
-                else:
-                    reply = f"Your location appears to be {loc_label}. Is this correct?"
+                from conversation.replies import t as _t
+                style = self.__dict__.get("reply_style") or {"hi": "hi", "kn": "kn"}.get(getattr(self, "lang", "en"), "en")
+                reply = _t("location_prompt", style, loc=loc_label)
                 return self.output(reply)
 
             if not address and not manual_label:
@@ -4606,12 +4603,9 @@ class CallSession:
             loc_label = address or manual_label or (f"coordinates ({round(lat, 4)}, {round(lng, 4)})" if acc > 500 else "your current location")
             self._pending_location_label = loc_label
             lang_code = getattr(self, "lang", "en")
-            if lang_code == "hi":
-                reply = f"आपकी लोकेशन {loc_label} प्रतीत होती है। क्या यह सही है?"
-            elif lang_code == "kn":
-                reply = f"ನಿಮ್ಮ ಸ್ಥಳವು {loc_label} ಎಂದು ತೋರುತ್ತಿದೆ. ಇದು ಸರಿಯಾಗಿದೆಯೇ?"
-            else:
-                reply = f"Your location appears to be {loc_label}. Is this correct?"
+            from conversation.replies import t as _t
+            style = self.__dict__.get("reply_style") or {"hi": "hi", "kn": "kn"}.get(getattr(self, "lang", "en"), "en")
+            reply = _t("location_prompt", style, loc=loc_label)
 
             self.awaiting = None if gps_confirmed else "awaiting_location_confirmation"
             self._loc_ok = False

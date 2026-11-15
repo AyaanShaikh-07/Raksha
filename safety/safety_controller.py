@@ -538,15 +538,20 @@ _LOC_CONSENT_DENY_RE = re.compile(
     re.I,
 )
 _LOC_CONFIRM_YES_RE = re.compile(
-    r"^\s*(?:yes|yeah|yep|yup|correct|right|that'?s\s+(?:correct|right|it)|it\s+is|true|confirm|"
-    r"exact|looks?\s+right|looks?\s+correct|हाँ|हां|सही\s*है|ठीक\s*है|ಹೌದು|ಸರಿಯಾಗಿದೆ|ಸರಿ)"
-    r"(?:[\s,!.]*(?:it\s+is(?:\s+correct)?|that'?s\s+(?:correct|right)|correct|right|please|thank\s+you|thanks))*"
+    r"^\s*(?:yes|yeah|yep|yup|ok|okay|correct|right|that'?s\s+(?:correct|right|it)|it\s+is|true|confirm|"
+    r"exact|looks?\s+right|looks?\s+correct|haan|han|ha|ji|haanji|bilkul|"
+    r"(?:theek|thik|sahi)(?:\s+hai)?|(?:haan|han)\s+sahi(?:\s+hai)?|sahi\s+hai|"
+    r"houdu|howdu|hauda|nija|sari|sariyaagide|sariyagide|"
+    r"हाँ|हां|सही\s*है|ठीक\s*है|ಹೌದು|ಸರಿಯಾಗಿದೆ|ಸರಿ)"
+    r"(?:[\s,!.]*(?:it\s+is(?:\s+correct)?|that'?s\s+(?:correct|right)|correct|right|please|thank\s+you|thanks|"
+    r"sahi\s+hai|hai|ji|shukriya|dhanyavad(?:aad)?|dhanyavaad))*"
     r"[.!?\s]*$",
     re.I,
 )
 _LOC_CONFIRM_NO_RE = re.compile(
     r"^\s*(?:no|nope|nah|wrong|incorrect|not\s+(?:correct|right)|different\s+(?:place|location|address)|"
-    r"that'?s\s+(?:wrong|incorrect|not\s+right)|नहीं|गलत\s*है|सही\s*नहीं|ಇಲ್ಲ|ತಪ್ಪು|ಸರಿಯಲ್ಲ)\b",
+    r"that'?s\s+(?:wrong|incorrect|not\s+right)|nahi|nahin|galat(?:\s+hai)?|sahi\s+nahi(?:\s+hai)?|"
+    r"illa|illiya|beda|बिल्कुल\s*नहीं|नहीं|गलत\s*है|सही\s*नहीं|ಇಲ್ಲ|ತಪ್ಪು|ಸರಿಯಲ್ಲ)\b",
     re.I,
 )
 _POLITE_ACK_RE = re.compile(
@@ -661,7 +666,7 @@ def resolve_location_confirmation_reply(
     corrected_addr = False
     is_question_turn = bool(
         cleaned.endswith("?")
-        or re.match(r"^\s*(?:how|what|when|where|why|who|which|can|could|will|would|is|are|do|does|has|have)\b", cleaned, re.I)
+        or re.match(r"^\s*(?:how|what|when|where|why|who|which|can|could|will|would|is|are|do|does|has|have|kya|kab|kaise|kahan|kitna|kitne|kyun|kaun|aayegi|aayega)\b", cleaned, re.I)
     )
     if cleaned and not is_question_turn and not _LOC_CONFIRM_YES_RE.match(cleaned):
         try:
@@ -786,11 +791,26 @@ def resolve_location_confirmation_reply(
             return f"ಧನ್ಯವಾದಗಳು, ನಿಮ್ಮ ಸ್ಥಳ ({loc_label}) ದೃಢೀಕರಿಸಲಾಗಿದೆ. ಈಗ ಯಾವ ತುರ್ತು ಪರಿಸ್ಥಿತಿ ಇದೆ ಎಂದು ತಿಳಿಸಿ?"
         return f"Thank you, I have confirmed your location ({loc_label}). Tell me what emergency help you need right now."
 
-    # Unrelated reply while awaiting location confirmation: block advancement, preserve urgent first aid, re-ask
+    # Neither yes nor no. A question is answered by the normal pipeline, and the gate releases so
+    # the caller is never stuck. A statement gets one re-ask in the caller's own style; if the next
+    # reply is still unresolved, the captured location is kept and the conversation moves on.
+    attempts = int(state.get("loc_confirm_reasks", 0)) if isinstance(state, dict) else 0
+    if is_question_turn or attempts >= 1:
+        session.awaiting = None
+        session._loc_ok = False
+        if isinstance(state, dict):
+            state.setdefault("facts", {})["location"] = loc_label
+            state["facts"]["location_confirmed"] = False
+            state["loc_confirm_reasks"] = 0
+            state["pending_question"] = None
+        return None
     if hasattr(session, "counters"):
         session.counters["unclear"] = 0
-    prompt = _location_confirm_blocked_prompt(loc_label, lang_code)
+    from conversation.replies import t as _t
+    style = (state.get("reply_style") if isinstance(state, dict) else None) or {"hi": "hi", "kn": "kn"}.get(lang_code, "en")
+    prompt = _t("location_confirm_reask", style, loc=loc_label)
     if isinstance(state, dict):
+        state["loc_confirm_reasks"] = attempts + 1
         state["pending_question"] = {"topic": "location_confirmation", "text": prompt}
     aid = _urgent_first_aid_reminder(session, lang_code)
     return f"{aid} {prompt}".strip() if aid else prompt
@@ -865,7 +885,7 @@ def detect_polite_ack_or_urgent_followup(
             if lang_code == "kn":
                 msg = f"ಅರ್ಥವಾಯಿತು—ಈ ಪ್ರೊಟೊಟೈಪ್‌ನಲ್ಲಿ ನಿಮ್ಮ {svc_phrase} ಸೇವಾ ವಿನಂತಿ ಮತ್ತು ದೃಢೀಕೃತ ಸ್ಥಳವನ್ನು ಈಗಾಗಲೇ ರೆಸ್ಪಾಂಡರ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ದಾಖಲಿಸಲಾಗಿದೆ."
                 return f"{msg} {aid}".strip() if aid else msg
-            msg = f"Understood—your simulated {svc_phrase} service request and confirmed details remain recorded on the responder dashboard in this prototype."
+            msg = f"Understood. Your {svc_phrase} service request and confirmed details remain recorded in Raksha."
             return f"{msg} {aid}".strip() if aid else msg
 
     if _POLITE_ACK_RE.match(cleaned):
@@ -878,13 +898,13 @@ def detect_polite_ack_or_urgent_followup(
             if lang_code == "kn":
                 msg = f"ಧನ್ಯವಾದಗಳು, ಪರವಾಗಿಲ್ಲ. ನಿಮ್ಮ ಸಿಮ್ಯುಲೇಟೆಡ್ {svc_phrase} ವಿನಂತಿ ಮತ್ತು ಸ್ಥಳವು ರೆಸ್ಪಾಂಡರ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ದಾಖಲಾಗಿದೆ—ಏನಾದರೂ ಬದಲಾದರೆ ಅಥವಾ ಸೆಷನ್ ಮುಗಿಸಲು ಬಯಸಿದರೆ ತಿಳಿಸಿ."
                 return f"{msg} {aid}".strip() if aid else msg
-            msg = f"You're welcome. Your simulated {svc_phrase} request remains recorded on the responder dashboard—let me know if anything changes or if you need anything else."
+            msg = f"You're welcome. Your {svc_phrase} request remains recorded in Raksha. Tell me if anything changes."
             return f"{msg} {aid}".strip() if aid else msg
         if lang_code == "hi":
             return "आपका स्वागत है। मैं यहीं हूँ—कृपया बताएं कि यदि कुछ बदलता है या आपको अतिरिक्त सहायता चाहिए।"
         if lang_code == "kn":
             return "ಪರವಾಗಿಲ್ಲ, ನಾನು ಇಲ್ಲೇ ಇದ್ದೇನೆ—ಏನಾದರೂ ಬದಲಾದರೆ ಅಥವಾ ಹೆಚ್ಚಿನ ಸಹಾಯ ಬೇಕಾದರೆ ತಿಳಿಸಿ."
-        return "You're welcome. I'm still here with you—let me know if anything changes or if you need any further help."
+        return "You're welcome. Tell me if anything changes, or what help you need next."
     return None
 
 
