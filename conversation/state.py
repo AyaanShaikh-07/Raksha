@@ -141,16 +141,8 @@ def is_duplicate_submission(session: Any, caller_text: str, window_s: float = 5.
     state = ensure_conversation_state(session)
     if client_turn_id and state.get("last_client_turn_id") == client_turn_id and state.get("last_turn_response") is not None:
         return True
-    norm = normalize_text(caller_text)
-    if not norm or _SHORT_CONFIRM_OR_NEG_RE.match(norm):
-        return False
-    now = time.time()
-    if (
-        state.get("last_caller_text_norm") == norm
-        and (now - float(state.get("last_caller_ts") or 0.0)) <= window_s
-        and state.get("last_turn_response") is not None
-    ):
-        return True
+    # Only a repeated client_turn_id is a double-submit. Identical text is a new turn: the caller may
+    # genuinely say the same thing again, and the reply must be computed from state, not replayed.
     return False
 
 

@@ -372,11 +372,16 @@ class ConversationManagerTests(unittest.TestCase):
             }
         ])
         cid = self._start()["call_id"]
-        t1 = self._turn(cid, "I am hurt")
-        t2 = self._turn(cid, "I am hurt")
+        # A double-submit is the same client_turn_id sent twice (e.g. a double tap). It must be idempotent.
+        t1 = self._turn(cid, "I am hurt", client_turn_id="tap-1")
+        t2 = self._turn(cid, "I am hurt", client_turn_id="tap-1")
         self.assertEqual(t1["turn"], 1)
         self.assertEqual(t2["turn"], 1, "Duplicate submission must not increment turn")
         self.assertEqual(t1["next_utterance"], t2["next_utterance"])
+        # The same words sent as a NEW turn are a new message: they advance the conversation and are
+        # answered from state. Text alone is never treated as a duplicate (no duplicate-message filter).
+        t3 = self._turn(cid, "I am hurt", client_turn_id="tap-2")
+        self.assertEqual(t3["turn"], 2)
 
     def test_10_groq_unavailable_and_invalid_output_fallback(self):
         self._install_groq([TimeoutError("timed out"), "not valid json", '{"intent":"fire"}'])

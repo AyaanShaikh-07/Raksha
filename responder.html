@@ -675,12 +675,6 @@ textarea { width: 100%; min-height: 50px; }
       const acc = inc.location_accuracy || {};
       let lat = acc.lat;
       let lng = acc.lng;
-      if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) {
-        const locStr = (typeof inc.location === "string" ? inc.location : (inc.location && (inc.location.formatted_address || inc.location.label)) || acc.label || "").toLowerCase();
-        if (locStr.includes("charminar") || locStr.includes("hyderabad")) { lat = 17.3616; lng = 78.4747; }
-        else if (locStr.includes("electronic city") || locStr.includes("bengaluru")) { lat = 12.8452; lng = 77.6602; }
-        else if (locStr.includes("indira gandhi") || locStr.includes("delhi")) { lat = 28.5562; lng = 77.1000; }
-      }
       if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) return;
 
       const prio = inc.priority_level || "P3";

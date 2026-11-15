@@ -165,21 +165,21 @@ def build_heart_attack_guidance(session: Any, lang: str = "en") -> str:
     if lang == "hi":
         base = "तुरंत आराम से बैठ जाएँ या लेट जाएँ, कोई मेहनत न करें और तंग कपड़े ढीले कर लें।"
         if confirmed_med:
-            base += " इस प्रोटोटाइप में एम्बुलेंस सेवा अनुरोध दर्ज कर लिया गया है।"
+            base += " Raksha में एम्बुलेंस सेवा अनुरोध दर्ज कर लिया गया है।"
         else:
             base += " तुरंत चिकित्सा सहायता की सलाह दी जाती है—क्या आप चाहेंगे कि मैं एम्बुलेंस की व्यवस्था करूँ?"
         return base + (" कृपया अपनी लोकेशन या नजदीकी लैंडमार्क भी बताएं।" if ask_loc else "")
     if lang == "kn":
         base = "ತಕ್ಷಣ ಶಾಂತವಾಗಿ ಕುಳಿತುಕೊಳ್ಳಿ, ಯಾವುದೇ ದೈಹಿಕ ಶ್ರಮ ಮಾಡಬೇಡಿ ಮತ್ತು ಬಿಗಿಯಾದ ಬಟ್ಟೆಯನ್ನು ಸಡಿಲಗೊಳಿಸಿ."
         if confirmed_med:
-            base += " ಈ ಪ್ರೊಟೊಟೈಪ್‌ನಲ್ಲಿ ಆಂಬ್ಯುಲೆನ್ಸ್ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ."
+            base += " Raksha ನಲ್ಲಿ ಆಂಬ್ಯುಲೆನ್ಸ್ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ."
         else:
             base += " ತಕ್ಷಣದ ವೈದ್ಯಕೀಯ ಸಹಾಯ ಶಿಫಾರಸು ಮಾಡಲಾಗಿದೆ—ನಾನು ಆಂಬ್ಯುಲೆನ್ಸ್ ವ್ಯವಸ್ಥೆ ಮಾಡಲ?"
         return base + (" ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸ್ಥಳ ಅಥವಾ ಹತ್ತಿರದ ಗುರುತನ್ನು ತಿಳಿಸಿ." if ask_loc else "")
 
     base = "Stop moving, sit down calmly in a comfortable position, rest immediately, and loosen any tight clothing around your chest or neck."
     if confirmed_med:
-        base += " The ambulance service request has been recorded in this prototype."
+        base += " The ambulance service request has been recorded in Raksha."
     elif 2 not in declined:
         base += " Emergency medical care is strongly recommended—would you like me to arrange an ambulance?"
     if ask_loc:
@@ -205,9 +205,9 @@ def build_cardiac_followup_guidance(
 
     # 1. If breathlessness was answered, and sweating/radiation not yet answered
     confirmed_med = 2 in (getattr(session, "services", {}) or {})
-    amb_note_hi = " इस प्रोटोटाइप में एम्बुलेंस सेवा अनुरोध दर्ज कर लिया गया है।" if confirmed_med else ""
-    amb_note_kn = " ಈ ಪ್ರೊಟೊಟೈಪ್‌ನಲ್ಲಿ ಆಂಬ್ಯುಲೆನ್ಸ್ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ." if confirmed_med else ""
-    amb_note_en = " The ambulance service request has been recorded in this prototype." if confirmed_med else ""
+    amb_note_hi = " Raksha में एम्बुलेंस सेवा अनुरोध दर्ज कर लिया गया है।" if confirmed_med else ""
+    amb_note_kn = " Raksha ನಲ್ಲಿ ಆಂಬ್ಯುಲೆನ್ಸ್ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ." if confirmed_med else ""
+    amb_note_en = " The ambulance service request has been recorded in Raksha." if confirmed_med else ""
     if has_resp_ans and not has_sweat_ans:
         is_pos = s_data.get("breathlessness") is not False
         if lang_code == "hi":
@@ -292,21 +292,21 @@ def build_gas_leak_guidance(session: Any, lang: str = "en") -> str:
     if lang == "hi":
         base = "सभी लोग तुरंत बाहर खुली हवा में निकल जाएँ। कोई भी बिजली का स्विच, लाइटर या आग न जलाएँ और मरम्मत की कोशिश न करें।"
         if confirmed_fire:
-            base += " इस प्रोटोटाइप में अग्निशमन सेवा अनुरोध दर्ज कर लिया गया है।"
+            base += " Raksha में अग्निशमन सेवा अनुरोध दर्ज कर लिया गया है।"
         else:
             base += " क्या आप चाहेंगे कि मैं अग्निशमन सहायता की व्यवस्था करूँ?"
         return base + (" सुरक्षित बाहर पहुँचने के बाद अपनी लोकेशन या पता साझा करें।" if ask_loc else "")
     if lang == "kn":
         base = "ಎಲ್ಲರೂ ತಕ್ಷಣ ಹೊರಗೆ ತಾಜಾ ಗಾಳಿಗೆ ಹೋಗಿ. ಯಾವುದೇ ಸ್ವಿಚ್, ಲೈಟರ್ ಅಥವಾ ಬೆಂಕಿ ಹಚ್ಚಬೇಡಿ ಮತ್ತು ದುರಸ್ತಿ ಮಾಡಲು ಪ್ರಯತ್ನಿಸಬೇಡಿ."
         if confirmed_fire:
-            base += " ಈ ಪ್ರೊಟೊಟೈಪ್‌ನಲ್ಲಿ ಅಗ್ನಿಶಾಮಕ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ."
+            base += " Raksha ನಲ್ಲಿ ಅಗ್ನಿಶಾಮಕ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ."
         else:
             base += " ನಾನು ಅಗ್ನಿಶಾಮಕ ಸಹಾಯವನ್ನು ವ್ಯವಸ್ಥೆ ಮಾಡಲ?"
         return base + (" ಸುರಕ್ಷಿತ ಸ್ಥಳಕ್ಕೆ ಹೋದ ನಂತರ ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ಹಂಚಿಕೊಳ್ಳಿ." if ask_loc else "")
 
     base = "Move everyone away from the area into fresh air immediately. Do not operate any electrical switches, ignite flames, or attempt repairs."
     if confirmed_fire:
-        base += " The fire service request has been recorded in this prototype."
+        base += " The fire service request has been recorded in Raksha."
     elif 3 not in declined:
         base += " Would you like me to arrange fire emergency assistance?"
     if ask_loc:
@@ -801,6 +801,7 @@ def resolve_location_confirmation_reply(
         if isinstance(state, dict):
             state.setdefault("facts", {})["location"] = loc_label
             state["facts"]["location_confirmed"] = False
+            state["location_skipped"] = True  # handoff must say the request was recorded without a precise location
             state["loc_confirm_reasks"] = 0
             state["pending_question"] = None
         return None
@@ -828,21 +829,21 @@ def _post_location_service_question(
     prefix_kn = f"ಧನ್ಯವಾದಗಳು, ನಿಮ್ಮ ಸ್ಥಳ ({loc_label}) ದೃಢೀಕರಿಸಲಾಗಿದೆ. " if confirmed_prefix else ""
     if ext == 2:
         if lang_code == "hi":
-            return f"{prefix_hi}गंभीर चिकित्सा स्थिति के कारण एम्बुलेंस सेवा की सलाह दी जाती है—क्या मैं इस प्रोटोटाइप में एम्बुलेंस सेवा का अनुरोध दर्ज करूँ?"
+            return f"{prefix_hi}गंभीर चिकित्सा स्थिति के कारण एम्बुलेंस सेवा की सलाह दी जाती है—क्या मैं Raksha में एम्बुलेंस सेवा का अनुरोध दर्ज करूँ?"
         if lang_code == "kn":
-            return f"{prefix_kn}ಗಂಭೀರ ವೈದ್ಯಕೀಯ ಪರಿಸ್ಥಿತಿಯ ಕಾರಣ ಆಂಬ್ಯುಲೆನ್ಸ್ ಸೇವೆ ಶಿಫಾರಸು ಮಾಡಲಾಗಿದೆ—ಈ ಪ್ರೊಟೊಟೈಪ್‌ನಲ್ಲಿ ಆಂಬ್ಯುಲೆನ್ಸ್ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಬೇಕೇ?"
-        return f"{prefix_en}Because urgent medical care is recommended for this situation, would you like me to record an ambulance service request in this prototype?"
+            return f"{prefix_kn}ಗಂಭೀರ ವೈದ್ಯಕೀಯ ಪರಿಸ್ಥಿತಿಯ ಕಾರಣ ಆಂಬ್ಯುಲೆನ್ಸ್ ಸೇವೆ ಶಿಫಾರಸು ಮಾಡಲಾಗಿದೆ—Raksha ನಲ್ಲಿ ಆಂಬ್ಯುಲೆನ್ಸ್ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಬೇಕೇ?"
+        return f"{prefix_en}Because urgent medical care is recommended for this situation, would you like me to record an ambulance service request in Raksha?"
     if ext == 3:
         if lang_code == "hi":
-            return f"{prefix_hi}क्या आप चाहते हैं कि मैं इस प्रोटोटाइप में अग्निशमन सेवा का अनुरोध दर्ज करूँ?"
+            return f"{prefix_hi}क्या आप चाहते हैं कि मैं Raksha में अग्निशमन सेवा का अनुरोध दर्ज करूँ?"
         if lang_code == "kn":
-            return f"{prefix_kn}ಈ ಪ್ರೊಟೊಟೈಪ್‌ನಲ್ಲಿ ಅಗ್ನಿಶಾಮಕ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಬೇಕೇ?"
-        return f"{prefix_en}Would you like me to record a fire service request in this prototype?"
+            return f"{prefix_kn}Raksha ನಲ್ಲಿ ಅಗ್ನಿಶಾಮಕ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಬೇಕೇ?"
+        return f"{prefix_en}Would you like me to record a fire service request in Raksha?"
     if lang_code == "hi":
-        return f"{prefix_hi}क्या आप चाहते हैं कि मैं इस प्रोटोटाइप में पुलिस सेवा का अनुरोध दर्ज करूँ?"
+        return f"{prefix_hi}क्या आप चाहते हैं कि मैं Raksha में पुलिस सेवा का अनुरोध दर्ज करूँ?"
     if lang_code == "kn":
-        return f"{prefix_kn}ಈ ಪ್ರೊಟೊಟೈಪ್‌ನಲ್ಲಿ ಪೊಲೀಸ್ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಬೇಕೇ?"
-    return f"{prefix_en}Would you like me to record a police service request in this prototype?"
+        return f"{prefix_kn}Raksha ನಲ್ಲಿ ಪೊಲೀಸ್ ಸೇವಾ ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಬೇಕೇ?"
+    return f"{prefix_en}Would you like me to record a police service request in Raksha?"
 
 
 def detect_polite_ack_or_urgent_followup(
@@ -880,10 +881,10 @@ def detect_polite_ack_or_urgent_followup(
     if _URGENT_SEND_HELP_RE.search(cleaned):
         if services:
             if lang_code == "hi":
-                msg = f"समझ गया—इस प्रोटोटाइप में आपका {svc_phrase} सेवा अनुरोध और पुष्टि की गई लोकेशन पहले से रिस्पॉन्डर डैशबोर्ड पर दर्ज हैं।"
+                msg = f"समझ गया—Raksha में आपका {svc_phrase} सेवा अनुरोध और पुष्टि की गई लोकेशन पहले से रिस्पॉन्डर डैशबोर्ड पर दर्ज हैं।"
                 return f"{msg} {aid}".strip() if aid else msg
             if lang_code == "kn":
-                msg = f"ಅರ್ಥವಾಯಿತು—ಈ ಪ್ರೊಟೊಟೈಪ್‌ನಲ್ಲಿ ನಿಮ್ಮ {svc_phrase} ಸೇವಾ ವಿನಂತಿ ಮತ್ತು ದೃಢೀಕೃತ ಸ್ಥಳವನ್ನು ಈಗಾಗಲೇ ರೆಸ್ಪಾಂಡರ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ದಾಖಲಿಸಲಾಗಿದೆ."
+                msg = f"ಅರ್ಥವಾಯಿತು—Raksha ನಲ್ಲಿ ನಿಮ್ಮ {svc_phrase} ಸೇವಾ ವಿನಂತಿ ಮತ್ತು ದೃಢೀಕೃತ ಸ್ಥಳವನ್ನು ಈಗಾಗಲೇ ರೆಸ್ಪಾಂಡರ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ದಾಖಲಿಸಲಾಗಿದೆ."
                 return f"{msg} {aid}".strip() if aid else msg
             msg = f"Understood. Your {svc_phrase} service request and confirmed details remain recorded in Raksha."
             return f"{msg} {aid}".strip() if aid else msg
@@ -893,10 +894,10 @@ def detect_polite_ack_or_urgent_followup(
             session.counters["unclear"] = 0
         if services:
             if lang_code == "hi":
-                msg = f"आपका स्वागत है। आपका सिमुलेटेड {svc_phrase} अनुरोध और लोकेशन रिस्पॉन्डर डैशबोर्ड पर दर्ज हैं—यदि कुछ बदले या आप यह सत्र समाप्त करना चाहें तो बताएं।"
+                msg = f"आपका स्वागत है। आपका {svc_phrase} अनुरोध और लोकेशन रिस्पॉन्डर डैशबोर्ड पर दर्ज हैं—यदि कुछ बदले या आप यह सत्र समाप्त करना चाहें तो बताएं।"
                 return f"{msg} {aid}".strip() if aid else msg
             if lang_code == "kn":
-                msg = f"ಧನ್ಯವಾದಗಳು, ಪರವಾಗಿಲ್ಲ. ನಿಮ್ಮ ಸಿಮ್ಯುಲೇಟೆಡ್ {svc_phrase} ವಿನಂತಿ ಮತ್ತು ಸ್ಥಳವು ರೆಸ್ಪಾಂಡರ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ದಾಖಲಾಗಿದೆ—ಏನಾದರೂ ಬದಲಾದರೆ ಅಥವಾ ಸೆಷನ್ ಮುಗಿಸಲು ಬಯಸಿದರೆ ತಿಳಿಸಿ."
+                msg = f"ಧನ್ಯವಾದಗಳು, ಪರವಾಗಿಲ್ಲ. ನಿಮ್ಮ {svc_phrase} ವಿನಂತಿ ಮತ್ತು ಸ್ಥಳವು ರೆಸ್ಪಾಂಡರ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ದಾಖಲಾಗಿದೆ—ಏನಾದರೂ ಬದಲಾದರೆ ಅಥವಾ ಸೆಷನ್ ಮುಗಿಸಲು ಬಯಸಿದರೆ ತಿಳಿಸಿ."
                 return f"{msg} {aid}".strip() if aid else msg
             msg = f"You're welcome. Your {svc_phrase} request remains recorded in Raksha. Tell me if anything changes."
             return f"{msg} {aid}".strip() if aid else msg

@@ -194,8 +194,8 @@ def build_combined_address(components: Dict[str, Any]) -> str:
     road = components.get("road")
     area = components.get("area")
     landmark = components.get("landmark")
-    city = components.get("city") or "Mysuru"
-    state = components.get("state") or "Karnataka"
+    city = components.get("city") or None
+    state = components.get("state") or None
 
     if area:
         parts.append(area)
@@ -219,7 +219,8 @@ def build_combined_address(components: Dict[str, Any]) -> str:
         if p_clean and (not dedup or p_clean.lower() != dedup[-1].lower()):
             dedup.append(p_clean)
 
-    return ", ".join(dedup) if dedup else (components.get("raw_last") or "Location unknown")
+    # Never fall back to the caller's whole sentence as a place: no place parts means no label.
+    return ", ".join(dedup) if dedup else ""
 
 
 def is_coordinate_relevant(lat: float, lng: float, city: str = "Mysuru") -> bool:
@@ -235,8 +236,8 @@ def is_coordinate_relevant(lat: float, lng: float, city: str = "Mysuru") -> bool
 
 def resolve_address(
     query: str,
-    city: str = "Mysuru",
-    state: str = "Karnataka",
+    city: Optional[str] = None,
+    state: Optional[str] = None,
     get_fn: Optional[Callable[..., Any]] = None,
     timeout: float = 4.0,
 ) -> Dict[str, Any]:
@@ -245,6 +246,8 @@ def resolve_address(
     if not clean_q:
         return {"status": "failed", "reason": "empty_query", "lat": None, "lng": None}
 
+    city = city or ""
+    state = state or ""
     cache_key = f"{clean_q}::{city}::{state}".lower()
     if cache_key in _GEOCODE_CACHE:
         return dict(_GEOCODE_CACHE[cache_key])
@@ -257,9 +260,8 @@ def resolve_address(
         if c and c not in candidates:
             candidates.append(c)
 
-    if city.lower() not in clean_q.lower():
-        _add_cand(f"{clean_q}, {city}, {state}")
-        _add_cand(f"{clean_q}, {city}")
+    if city and city.lower() not in clean_q.lower():
+        _add_cand(", ".join(x for x in (clean_q, city, state) if x))
     _add_cand(clean_q)
 
     # Expand dotted Indian abbreviations (e.g. "N.R. Mohalla" -> "NR Mohalla", "Narasimharaja Mohalla")
@@ -268,15 +270,14 @@ def resolve_address(
     expanded_nr_q = re.sub(r"\bN\.?\s*R\.?\s*Mohalla\b", "Narasimharaja Mohalla", clean_q, flags=re.I)
     for alt in (dotless_q, expanded_nr_q):
         if alt != clean_q:
-            if city.lower() not in alt.lower():
-                _add_cand(f"{alt}, {city}, {state}")
-                _add_cand(f"{alt}, {city}")
+            if city and city.lower() not in alt.lower():
+                _add_cand(", ".join(x for x in (alt, city, state) if x))
             _add_cand(alt)
 
     # Also try road + city directly if area phrasing blocked exact Nominatim match
     comp = extract_location_components(clean_q)
     if comp.get("road") and comp.get("road").lower() not in (clean_q.lower(),):
-        _add_cand(f"{comp['road']}, {city}")
+        _add_cand(", ".join(x for x in (comp["road"], city) if x))
 
     # Rate limiting: max 1 request / second to Nominatim
     global _LAST_NOMINATIM_TS
@@ -309,7 +310,7 @@ def resolve_address(
                 data = resp.json()
             else:
                 # Standard urllib GET
-                params = urllib.parse.urlencode({"q": cand, "format": "jsonv2", "addressdetails": 1, "limit": 3})
+                params = urllib.parse.urlencode({"q": cand, "format": "jsonv2", "addressdetails": 1, "limit": 3, "countrycodes": "in"})
                 req = urllib.request.Request(
                     f"{NOMINATIM_SEARCH_URL}?{params}",
                     headers={"User-Agent": DEFAULT_USER_AGENT, "Accept": "application/json"},
@@ -390,7 +391,8 @@ def resolve_address(
         matched_area = raksha_app.geo.match_area(clean_q)
         matched_lm = None if matched_area else raksha_app.geo.match_landmark(clean_q)
         matched_loc = matched_lm or matched_area
-        if matched_loc and matched_loc.lat is not None and matched_loc.lng is not None:
+        names_other_city = bool(re.search(r"\b(delhi|new delhi|mumbai|pune|hyderabad|chennai|kolkata|bengaluru|bangalore|ahmedabad|guwahati|jaipur|lucknow|kochi|leh|srinagar|port blair|kanyakumari)\b", clean_q, re.I))
+        if matched_loc and matched_loc.lat is not None and matched_loc.lng is not None and not names_other_city:
             is_area = matched_area is not None
             accepted_result = {
                 "status": "resolved",
@@ -466,8 +468,8 @@ def reverse_geocode(
             addr = data.get("address") or {}
             road = addr.get("road")
             suburb = addr.get("suburb") or addr.get("neighbourhood") or addr.get("residential")
-            city = addr.get("city") or addr.get("town") or "Mysuru"
-            state = addr.get("state") or "Karnataka"
+            city = addr.get("city") or addr.get("town") or addr.get("county") or None
+            state = addr.get("state") or None
             postcode = addr.get("postcode")
             parts = [p for p in (suburb, road, city, state, postcode) if p]
             accepted = {
@@ -552,8 +554,8 @@ def merge_location_into_session(
             "road": None,
             "area": None,
             "landmark": None,
-            "city": "Mysuru",
-            "state": "Karnataka",
+            "city": None,  # never assume a city: only what the caller said
+            "state": None,
             "country": "India",
             "raw_fragments": [],
             "raw_last": None,
@@ -609,14 +611,14 @@ def merge_location_into_session(
         if comp.get("road") and comp.get("area"):
             query_to_try = f"{comp['road']}, {comp['area']}, {comp['city']}"
         elif comp.get("road"):
-            query_to_try = f"{comp['road']}, {comp['city']}"
+            query_to_try = ", ".join(x for x in (comp["road"], comp.get("city")) if x)
         elif comp.get("area"):
-            query_to_try = f"{comp['area']}, {comp['city']}"
+            query_to_try = ", ".join(x for x in (comp["area"], comp.get("city")) if x)
         elif comp.get("landmark"):
-            query_to_try = f"{comp['landmark']}, {comp['city']}"
+            query_to_try = ", ".join(x for x in (comp["landmark"], comp.get("city")) if x)
 
-        _c = comp.get("city", "Mysuru")
-        _s = comp.get("state", "Karnataka" if _c.lower() in ("mysuru", "mysore", "bengaluru", "bangalore") else "")
+        _c = comp.get("city") or None
+        _s = comp.get("state") or None
         res = resolve_address(query_to_try, city=_c, state=_s, get_fn=get_fn)
         comp["geocoding_status"] = res.get("status", "failed")
         comp["geocoding_source"] = res.get("source_type", "unverified")

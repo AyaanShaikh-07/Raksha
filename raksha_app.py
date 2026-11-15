@@ -53,21 +53,21 @@ PROTOCOL_SOURCE = (
 )
 
 FIRST_AID_DISCLAIMER = (
-    "UNAPPROVED DRAFT FIRST-AID GUIDANCE (For simulation demo only — not verified medical advice; "
-    "this prototype is not connected to real emergency services)."
+    "UNAPPROVED DRAFT FIRST-AID GUIDANCE (not verified medical advice; "
+    "Raksha is not connected to real emergency services)."
 )
 
 # Standard simulation-only notice, split into parts so it can be reused without repetition.
 # RECORDED + NOT_CONNECTED + REAL_EMERGENCY is the full notice (SIM_NOTICE).
 SIM_RECORDED = {
-    "en": "Your simulated emergency request has been recorded.",
-    "hi": "आपका सिमुलेटेड आपातकालीन अनुरोध दर्ज कर लिया गया है.",
-    "kn": "ನಿಮ್ಮ ಸಿಮ್ಯುಲೇಟೆಡ್ ತುರ್ತು ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.",
+    "en": "Your emergency request has been recorded.",
+    "hi": "आपका आपातकालीन अनुरोध दर्ज कर लिया गया है.",
+    "kn": "ನಿಮ್ಮ ತುರ್ತು ವಿನಂತಿಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.",
 }
 SIM_NOT_CONNECTED = {
-    "en": "This prototype is not connected to real emergency services.",
-    "hi": "यह प्रोटोटाइप वास्तविक आपातकालीन सेवाओं से जुड़ा नहीं है.",
-    "kn": "ಈ ಪ್ರೊಟೊಟೈಪ್ ನಿಜವಾದ ತುರ್ತು ಸೇವೆಗಳಿಗೆ ಸಂಪರ್ಕ ಹೊಂದಿಲ್ಲ.",
+    "en": "Raksha is not connected to real emergency services.",
+    "hi": "Raksha वास्तविक आपातकालीन सेवाओं से जुड़ा नहीं है.",
+    "kn": "Raksha ನಿಜವಾದ ತುರ್ತು ಸೇವೆಗಳಿಗೆ ಸಂಪರ್ಕ ಹೊಂದಿಲ್ಲ.",
 }
 SIM_REAL_EMERGENCY = {
     "en": "Please contact the appropriate emergency service directly if this is a real emergency.",
@@ -434,24 +434,24 @@ HUNDRED_METRES = {"en": "one hundred metres", "hi": "सौ मीटर", "kn":
 
 # Concise scripted prompts for Discreet Text Mode. Simulation notices explicitly included.
 DISCREET_LINES = {
-    "greeting": {"en": "Emergency text mode [sim]. Type or tap 1, 2 or 3 if you need help.", "hi": "आपातकालीन चैट [सिमुलेशन]। मदद चाहिए तो 1, 2 या 3 लिखें या चुनें।", "kn": "ತುರ್ತು ಪಠ್ಯ ಚಾಟ್ [ಸಿಮ್ಯುಲೇಶನ್]. ಸಹಾಯ ಬೇಕಾದರೆ 1, 2 ಅಥವಾ 3 ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಒತ್ತಿ."},
+    "greeting": {"en": "Emergency text mode. Type or tap 1, 2 or 3 if you need help.", "hi": "आपातकालीन चैट। मदद चाहिए तो 1, 2 या 3 लिखें या चुनें।", "kn": "ತುರ್ತು ಪಠ್ಯ ಚಾಟ್. ಸಹಾಯ ಬೇಕಾದರೆ 1, 2 ಅಥವಾ 3 ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಒತ್ತಿ."},
     "using_location": {"en": "Location active (session memory only).", "hi": "Location सक्रिय (केवल सत्र मेमोरी).", "kn": "ಲೊಕೇಶನ್ ಸಕ್ರಿಯ (ಸೆಷನ್ ಮೆಮೊರಿ ಮಾತ್ರ)."},
-    "ack": {"en": "Understood [sim].", "hi": "समझ गया [सिमुलेशन]।", "kn": "ಅರ್ಥವಾಯಿತು [ಸಿಮ್ಯುಲೇಶನ್]."},
-    "calm": {"en": "I understand [sim]. Tell me what happened.", "hi": "मैं समझता हूँ [सिमुलेशन]। बताइए क्या हुआ।", "kn": "ನನಗೆ ಅರ್ಥವಾಗುತ್ತದೆ [ಸಿಮ್ಯುಲೇಶನ್]. ಏನಾಯಿತು ಎಂದು ಹೇಳಿ."},
-    "connect_1": {"en": "Police selected (simulated).", "hi": "पुलिस चुनी गई (सिमुलेटेड)।", "kn": "ಪೊಲೀಸ್ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ (ಸಿಮ್ಯುಲೇಟೆಡ್)."},
-    "connect_2": {"en": "Ambulance selected (simulated).", "hi": "एम्बुलेंस चुनी गई (सिमुलेटेड)।", "kn": "ಆಂಬ್ಯುಲೆನ್ಸ್ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ (ಸಿಮ್ಯುಲೇಟೆಡ್)."},
-    "connect_3": {"en": "Fire services selected (simulated).", "hi": "अग्निशमन सेवा चुनी गई (सिमुलेटेड)।", "kn": "ಅಗ್ನಿಶಾಮಕ ಸೇವೆ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ (ಸಿಮ್ಯುಲೇಟೆಡ್)."},
-    "also_1": {"en": "Police also selected (simulated).", "hi": "पुलिस भी चुनी गई (सिमुलेटेड)।", "kn": "ಪೊಲೀಸ್ ಸಹ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ (ಸಿಮ್ಯುಲೇಟೆಡ್)."},
-    "also_2": {"en": "Ambulance also selected (simulated).", "hi": "एम्बुलेंस भी चुनी गई (सिमुलेटेड)।", "kn": "ಆಂಬ್ಯುಲೆನ್ಸ್ ಸಹ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ (ಸಿಮ್ಯುಲೇಟೆಡ್)."},
-    "also_3": {"en": "Fire services also selected (simulated).", "hi": "अग्निशमन सेवा भी चुनी गई (सिमुलेटेड)।", "kn": "ಅಗ್ನಿಶಾಮಕ ಸೇವೆಯನ್ನೂ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ (ಸಿಮ್ಯುಲೇಟೆಡ್)."},
-    "stay_line": {"en": "I'm listening [sim]. Tell me what is happening now.", "hi": "मैं सुन रहा हूँ [सिमुलेशन]। बताइए अब क्या हो रहा है।", "kn": "ನಾನು ಕೇಳುತ್ತಿದ್ದೇನೆ [ಸಿಮ್ಯುಲೇಶನ್]. ಈಗ ಏನಾಗುತ್ತಿದೆ ಎಂದು ಹೇಳಿ."},
-    "still_here_help": {"en": "I'm still here [sim]. What do you need help with?", "hi": "मैं यहीं हूँ [सिमुलेशन]। आपको किस मदद की ज़रूरत है?", "kn": "ನಾನು ಇಲ್ಲೇ ಇದ್ದೇನೆ [ಸಿಮ್ಯುಲೇಶನ್]. ನಿಮಗೆ ಯಾವ ಸಹಾಯ ಬೇಕು?"},
+    "ack": {"en": "Understood.", "hi": "समझ गया।", "kn": "ಅರ್ಥವಾಯಿತು."},
+    "calm": {"en": "I understand. Tell me what happened.", "hi": "मैं समझता हूँ। बताइए क्या हुआ।", "kn": "ನನಗೆ ಅರ್ಥವಾಗುತ್ತದೆ. ಏನಾಯಿತು ಎಂದು ಹೇಳಿ."},
+    "connect_1": {"en": "Police selected.", "hi": "पुलिस चुनी गई।", "kn": "ಪೊಲೀಸ್ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ."},
+    "connect_2": {"en": "Ambulance selected.", "hi": "एम्बुलेंस चुनी गई।", "kn": "ಆಂಬ್ಯುಲೆನ್ಸ್ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ."},
+    "connect_3": {"en": "Fire services selected.", "hi": "अग्निशमन सेवा चुनी गई।", "kn": "ಅಗ್ನಿಶಾಮಕ ಸೇವೆ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ."},
+    "also_1": {"en": "Police also selected.", "hi": "पुलिस भी चुनी गई।", "kn": "ಪೊಲೀಸ್ ಸಹ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ."},
+    "also_2": {"en": "Ambulance also selected.", "hi": "एम्बुलेंस भी चुनी गई।", "kn": "ಆಂಬ್ಯುಲೆನ್ಸ್ ಸಹ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ."},
+    "also_3": {"en": "Fire services also selected.", "hi": "अग्निशमन सेवा भी चुनी गई।", "kn": "ಅಗ್ನಿಶಾಮಕ ಸೇವೆಯನ್ನೂ ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ."},
+    "stay_line": {"en": "I'm listening. Tell me what is happening now.", "hi": "मैं सुन रहा हूँ। बताइए अब क्या हो रहा है।", "kn": "ನಾನು ಕೇಳುತ್ತಿದ್ದೇನೆ. ಈಗ ಏನಾಗುತ್ತಿದೆ ಎಂದು ಹೇಳಿ."},
+    "still_here_help": {"en": "I'm still here. What do you need help with?", "hi": "मैं यहीं हूँ। आपको किस मदद की ज़रूरत है?", "kn": "ನಾನು ಇಲ್ಲೇ ಇದ್ದೇನೆ. ನಿಮಗೆ ಯಾವ ಸಹಾಯ ಬೇಕು?"},
     "triage_question": {"en": "Do you need police, medical help or fire services?", "hi": "क्या आपको पुलिस, चिकित्सा सहायता या अग्निशमन सेवा चाहिए?", "kn": "ನಿಮಗೆ ಪೊಲೀಸ್, ವೈದ್ಯಕೀಯ ಸಹಾಯ ಅಥವಾ ಅಗ್ನಿಶಾಮಕ ಸೇವೆ ಬೇಕೇ?"},
     "yesno_danger": {"en": "In danger from someone? (Yes/No)", "hi": "किसी से खतरा है? (हाँ/ना)", "kn": "ಯಾರಿಂದಾದರೂ ಅಪಾಯವಿದೆಯೇ? (ಹೌದು/ಇಲ್ಲ)"},
     "yesno_hurt": {"en": "Anyone injured? (Yes/No)", "hi": "कोई घायल है? (हाँ/ना)", "kn": "ಗಾಯವಾಗಿದೆಯೇ? (ಹೌದು/ಇಲ್ಲ)"},
     "yesno_safe_place": {"en": "Are people near you? (Yes/No)", "hi": "पास में लोग हैं? (हाँ/ना)", "kn": "ಹತ್ತಿರ ಜನರಿದ್ದಾರಾ? (ಹೌದು/ಇಲ್ಲ)"},
-    "stay_quiet": {"en": "Stay silent [sim].", "hi": "शांत रहें [सिमुलेशन]।", "kn": "ಮೌನವಾಗಿರಿ [ಸಿಮ್ಯುಲೇಶನ್]."},
-    "safe_place": {"en": "Move toward a safe place with people [sim].", "hi": "लोगों के पास किसी सुरक्षित स्थान पर जाएँ [सिमुलेशन]।", "kn": "ಜನರಿರುವ ಸುರಕ್ಷಿತ ಸ್ಥಳಕ್ಕೆ ಸಾಗಿ [ಸಿಮ್ಯುಲೇಶನ್]."},
+    "stay_quiet": {"en": "Stay silent.", "hi": "शांत रहें।", "kn": "ಮೌನವಾಗಿರಿ."},
+    "safe_place": {"en": "Move toward a safe place with people.", "hi": "लोगों के पास किसी सुरक्षित स्थान पर जाएँ।", "kn": "ಜನರಿರುವ ಸುರಕ್ಷಿತ ಸ್ಥಳಕ್ಕೆ ಸಾಗಿ."},
     "intruder_shelter": {
         "en": "Stay in a locked, concealed spot. Do not confront the intruder. Use text only.",
         "hi": "बंद, छिपी जगह में रहें। सामना न करें। केवल टेक्स्ट करें।",
@@ -537,7 +537,7 @@ from typing import List
 
 EMERGENCY_CALL_NOTICE = (
     "In a real emergency, call 112 now. "
-    "Raksha is a simulated prototype and has not contacted any emergency service."
+    "Raksha cannot contact emergency services directly."
 )
 
 BLOCKED_EMERGENCY_NUMBERS = ("112", "108", "100", "101", "911")
@@ -1331,7 +1331,7 @@ EXPANDED_SEARCH_RADIUS_KM = 25.0
 
 FACILITY_AVAILABILITY_DISCLAIMER = (
     "Directory data from OpenStreetMap. Operating hours, emergency capacity, and "
-    "availability are UNVERIFIED. No facility has been contacted. This prototype is not connected to "
+    "availability are UNVERIFIED. No facility has been contacted. Raksha is not connected to "
     "real emergency services."
 )
 
@@ -1885,7 +1885,7 @@ MAX_ROUTE_POINTS = 800
 
 ROUTE_DISCLAIMER = (
     "Informational road route only (OSRM, approximate; traffic not considered). No facility has been "
-    "contacted. This prototype is not connected to real emergency services."
+    "contacted. Raksha is not connected to real emergency services."
 )
 
 FACILITY_CATEGORY_LABELS = {"hospital": "Hospital / Clinic", "police": "Police Station", "fire": "Fire Station"}
@@ -3970,6 +3970,13 @@ SITUATIONS = {
     17: "low_stt_confidence", 18: "cancel_request",
 }
 SITUATION_CODE = {v: k for k, v in SITUATIONS.items()}
+
+def _addr_ack(loc_disp: str) -> str:
+    """Acknowledge a location only when a real place was given; otherwise ask for it."""
+    if not loc_disp or loc_disp == "your location":
+        return "Thank you. Please tell me where you are, or tap ALLOW LOCATION."
+    return f"Thank you, I have recorded your address ({loc_disp})."
+
 SERVICE_NAMES = {1: "Police", 2: "Hospital / Ambulance", 3: "Fire Station"}
 # Department -> real-world facility category it relates to (map destinations only; never contacted).
 EXT_FACILITY_CATEGORY = {1: "police", 2: "hospital", 3: "fire"}
@@ -4598,6 +4605,24 @@ class CallSession:
                     address = rg.get("formatted_address") or rg.get("display_name")
                 except Exception:
                     address = None
+            # A repeated submission of the same fix (double tap or duplicate browser callback) must not
+            # repeat the booking message: answer with a short "already recorded" line instead.
+            _prev = getattr(self, "_last_gps_submit", None)
+            if (
+                _prev is not None
+                and getattr(self, "handoff_done", False)
+                and (time.time() - _prev[4]) <= 6.0
+                and abs(_prev[0] - lat) < 1e-5
+                and abs(_prev[1] - lng) < 1e-5
+            ):
+                from conversation.replies import t as _tt
+                _st = self.__dict__.get("reply_style") or {"hi": "hi", "kn": "kn"}.get(getattr(self, "lang", "en"), "en")
+                _lbl = getattr(self, "_pending_location_label", None) or "your location"
+                return self.output(_tt("location_recorded_ack", _st, loc=_lbl))
+            # A confirmed service plus the caller's own ALLOW fix or entered address IS the location: no
+            # separate "is this correct?" gate, which would trap the next emergency message.
+            services_confirmed = bool(getattr(self, "services", None))
+            gps_confirmed = gps_confirmed or services_confirmed
             self.set_gps(lat, lng, acc, is_demo=is_demo, address=address or manual_label, confirmed=gps_confirmed)
             self._last_gps_submit = (lat, lng, acc, gps_confirmed, now_ts)
             loc_label = address or manual_label or (f"coordinates ({round(lat, 4)}, {round(lng, 4)})" if acc > 500 else "your current location")
@@ -4606,6 +4631,16 @@ class CallSession:
             from conversation.replies import t as _t
             style = self.__dict__.get("reply_style") or {"hi": "hi", "kn": "kn"}.get(getattr(self, "lang", "en"), "en")
             reply = _t("location_prompt", style, loc=loc_label)
+            if services_confirmed:
+                plain = {1: "police", 2: "ambulance", 3: "fire"}
+                names = [plain.get(e, "emergency") for e in sorted(self.services.keys())]
+                reply = _t("handoff_booked", style, service=" and ".join(names), loc=loc_label)
+                self.handoff_done = True
+                _cst = self.__dict__.get("conversation_state_data")
+                if isinstance(_cst, dict):
+                    _cst["handoff_done"] = True
+                    _cst["emergency_lifecycle_state"] = "WAITING_FOR_HELP"
+                    _cst["pending_question"] = None
 
             self.awaiting = None if gps_confirmed else "awaiting_location_confirmation"
             self._loc_ok = False
@@ -5276,15 +5311,15 @@ class CallSession:
             self.awaiting = "service_confirmation"
             if 2 in self.recommended_services:
                 self.recommended_services[2]["state"] = "awaiting_confirmation"
-                lines.append(f"Thank you, I have recorded your address ({loc_disp}). Would you like me to arrange medical assistance for you?")
+                lines.append(f"{_addr_ack(loc_disp)} Would you like me to arrange medical assistance for you?")
                 return True
             if 1 in self.recommended_services:
                 self.recommended_services[1]["state"] = "awaiting_confirmation"
-                lines.append(f"Thank you, I have recorded your address ({loc_disp}). Would you like me to arrange police assistance for you?")
+                lines.append(f"{_addr_ack(loc_disp)} Would you like me to arrange police assistance for you?")
                 return True
             if 3 in self.recommended_services:
                 self.recommended_services[3]["state"] = "awaiting_confirmation"
-                lines.append(f"Thank you, I have recorded your address ({loc_disp}). Would you like me to arrange fire emergency assistance?")
+                lines.append(f"{_addr_ack(loc_disp)} Would you like me to arrange fire emergency assistance?")
                 return True
 
         if instr:
@@ -5460,7 +5495,7 @@ class CallSession:
                     if self.lang == "hi" else
                     f"ಧನ್ಯವಾದಗಳು, ನಾನು ನಿಮ್ಮ ವಿಳಾಸವನ್ನು ({loc_disp}) ದಾಖಲಿಸಿದ್ದೇನೆ. ನಾನು ನಿಮಗಾಗಿ ವೈದ್ಯಕೀಯ ಸಹಾಯವನ್ನು ವ್ಯವಸ್ಥೆ ಮಾಡಲ?"
                     if self.lang == "kn" else
-                    f"Thank you, I have recorded your address ({loc_disp}). Would you like me to arrange medical assistance for you?"
+                    f"{_addr_ack(loc_disp)} Would you like me to arrange medical assistance for you?"
                 )
             else:
                 lines.append(self.say("location_ok"))
@@ -5913,7 +5948,7 @@ class CallSession:
                 "No emergency department determined yet. Awaiting clarification / human review; no destination "
                 "is selected. Verified facilities remain visible for reference."),
             "disclaimer": "Informational only. No facility has been contacted or notified, and no vehicle is "
-                          "travelling along any displayed route. This prototype is not connected to real "
+                          "travelling along any displayed route. Raksha is not connected to real "
                           "emergency services.",
         }
 
@@ -6541,7 +6576,7 @@ def format_handover_report(session: CallSession, fmt: str = "markdown") -> Any:
     if fmt.lower() == "json":
         return {
             "report_type": "raksha_incident_handover",
-            "simulation_notice": "Simulation: not connected to real emergency services",
+            "simulation_notice": "Raksha cannot contact emergency services directly.",
             "privacy_notice": "Precise caller GPS coordinates are retained in active session memory only and excluded from exported reports.",
             "generated_at": round(time.time(), 3),
             "incident": rec,
@@ -6582,7 +6617,7 @@ def format_handover_report(session: CallSession, fmt: str = "markdown") -> Any:
     )
 
     md = f"""# RAKSHA INCIDENT HANDOVER REPORT (SIMULATION)
-> **SIMULATION NOTICE**: Simulation: not connected to real emergency services. No real emergency number was called and no real service was contacted. All department routing and statuses below are simulated.
+> **SIMULATION NOTICE**: Raksha cannot contact emergency services directly.. No real emergency number was called and no real service was contacted. All department routing and statuses below are simulated.
 
 ## 1. Incident Overview
 - **Incident ID**: `{rec['incident_id']}` (Call ID: `{rec['call_id']}`)
@@ -7293,6 +7328,14 @@ def _generated_speech_refusal(text: str) -> Optional[str]:
         "police are coming",
         "perform cpr",
         "give cpr",
+        "will be sent",
+        "would be sent",
+        "is being sent",
+        "are being sent",
+        "being dispatched",
+        "will be dispatched",
+        "will reach you",
+        "help will reach",
     )
     lowered = text.casefold()
     if any(phrase in lowered for phrase in prohibited):
@@ -7458,7 +7501,7 @@ def responder_screen(request: Request):
 def config():
     return {
         "simulation": True,
-        "banner": "Simulation: not connected to real emergency services",
+        "banner": "Raksha cannot contact emergency services directly.",
         "extensions": [{"extension": e, "name": n} for e, n in SERVICE_NAMES.items()],
         "supported_languages": ["en-IN", "hi-IN", "kn-IN"],
         "modes": list(MODES),
@@ -7551,6 +7594,10 @@ def update_location(call_id: str, req: LocationRequest):
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     out["persistence"] = persist_incident(s)
+    if getattr(s, "mode", None) == "voice":
+        # Location answers are conversation replies (checked by the generated-reply rules), like turn replies.
+        out.setdefault("conversation_reply", out.get("next_utterance"))
+        _attach_tts(out)  # the location answer is spoken too, not only shown
     return _caller_view(out)
 
 
@@ -7927,7 +7974,7 @@ def list_incidents():
     total_incidents = max(len(records), stored_count) if stored_count is not None else len(records)
     return {
         "simulation": True,
-        "banner": "Simulation: not connected to real emergency services",
+        "banner": "Raksha cannot contact emergency services directly.",
         "count": len(records),
         "stats": {
             "total_incidents": total_incidents,
@@ -8831,7 +8878,7 @@ def conversation_summary(s: CallSession) -> Dict[str, Any]:
                             if lifecycle == "HANDED_OVER" else
                             "Recorded for the simulated responder dashboard. Not passed to any real emergency service."),
         "incident_resolved": False,
-        "notice": "Ending the conversation does not resolve the incident. Raksha is a simulated prototype.",
+        "notice": "Ending the conversation does not resolve the incident. Raksha cannot contact emergency services directly.",
     }
 
 
@@ -10024,7 +10071,7 @@ def _responder_login_page() -> str:
 main{{max-width:380px;margin:12vh auto;padding:24px;background:#0f1b2e;border:1px solid #1f3352;border-radius:14px}}
 input,button{{font:inherit;width:100%;padding:10px 12px;border-radius:10px;border:1px solid #2b4670;background:#0a1220;color:#e7eef8;margin-top:10px}}
 button{{background:#38bdf8;color:#04121f;font-weight:650;border:0;cursor:pointer}}#err{{color:#f87171;min-height:1.4em}}</style></head>
-<body><div class="banner">Simulation: not connected to real emergency services<br>{notice}</div>
+<body><div class="banner">Raksha cannot contact emergency services directly.<br>{notice}</div>
 <main><h1 style="font-size:20px;margin:0 0 6px">Responder sign-in</h1>
 <p style="color:#94a6c0;margin:0">The responder dashboard is restricted. Enter the responder key.</p>
 <form id="f"><input type="password" id="k" autocomplete="current-password" aria-label="Responder key" required>
@@ -10044,7 +10091,7 @@ PWA_SHELL = ["/raksha/", "/raksha/assets/route_map.js", "/raksha/manifest.webman
 def pwa_manifest() -> Dict[str, Any]:
     return {
         "id": "/raksha/", "name": "Raksha", "short_name": "Raksha",
-        "description": "Multilingual emergency communication assistant. Simulated prototype: not connected to emergency services.",
+        "description": "Multilingual emergency communication assistant. Not connected to emergency services.",
         "start_url": "/raksha/", "scope": "/raksha/", "display": "standalone", "orientation": "any",
         "background_color": APP_THEME, "theme_color": APP_THEME, "lang": "en-IN", "dir": "ltr",
         "categories": ["utilities", "medical"],

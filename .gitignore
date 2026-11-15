@@ -54,3 +54,5 @@ Thumbs.db
 # --- Local persistence spool (unsaved incident writes; may contain incident data) ---
 raksha_pending_writes.jsonl
 *.jsonl.tmp
+
+reports/

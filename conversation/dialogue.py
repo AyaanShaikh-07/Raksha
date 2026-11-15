@@ -63,6 +63,10 @@ def infer_pending_topic(reply: str) -> Optional[str]:
         return "service_confirmation"
     if "current location" in low or "access your location" in low or "allow location" in low:
         return "location_consent"
+    if any(w in low for w in ("anurodh", "pushti", "sahayata", "request police", "request ambulance", "request fire")):
+        return "service_confirmation"
+    if re.search(r"(arrange|request|send|call|want)\b.{0,20}\b(police|ambulance|fire)", low):
+        return "service_confirmation"
     if "where are you" in low or "landmark" in low or "street" in low:
         return "manual_location"
     if "anything else" in low:
@@ -88,6 +92,36 @@ _ETA_WORDS = re.compile(r"how\s+long|kitni\s+der|kitna\s+time|\beta\b|kab|when",
 _SERVICE_WORDS = re.compile(r"\b(police|ambulance|fire|madad|sahayata|help)\b", re.I)
 
 
+_VOWELS = set("aeiouAEIOU")
+_KEYBOARD_RUN = re.compile(r"qwert|asdf|zxcv|qwe|asd|zxc|hjkl|jkl", re.I)
+_ACK_RE = re.compile(r"\b(?:thank\s*you|thanks|thank|shukriya|dhanyavad(?:aad|aadh|a)?|dhanyavaad|dhanyavada|shukria)\b|धन्यवाद|शुक्रिया|ಧನ್ಯವಾದ", re.I)
+
+
+def is_gibberish(text: str) -> bool:
+    """True when the message has no recognisable word: consonant runs, keyboard mash, or no letters."""
+    raw = (text or "").strip()
+    if not raw or _ACK_RE.search(raw):
+        return False
+    if re.search(r"[\u0900-\u097F\u0C80-\u0CFF]", raw):
+        return False
+    words = re.findall(r"[A-Za-z]+", raw)
+    if not words:
+        return False
+    if all(_KEYBOARD_RUN.search(w) for w in words):
+        return True
+
+    def word_ok(w: str) -> bool:
+        lw = w.lower()
+        if len(lw) < 2:
+            return lw in ("a", "i")
+        if re.search(r"[bcdfghjklmnpqrstvwxyz]{5,}", lw):
+            return False
+        vowel_ratio = sum(1 for ch in lw if ch in _VOWELS) / len(lw)
+        return vowel_ratio >= 0.25 and not _KEYBOARD_RUN.search(lw)
+
+    return not any(word_ok(w) for w in words)
+
+
 def classify_short_reply(text: str) -> Optional[str]:
     """'yes' / 'no' for a short unambiguous reply, else None."""
     t = (text or "").strip()
@@ -105,7 +139,8 @@ def _is_status_question(text: str) -> bool:
     return bool(_STATUS_WORDS.search(t) and (_SERVICE_WORDS.search(t) or t.endswith("?") or _QUESTION_START.match(t)))
 
 
-def _service_ext(state: Dict[str, Any]) -> int:
+def _service_ext(state: Dict[str, Any]) -> Optional[int]:
+    """Service this call is about, or None when unknown. Never guessed: an unknown service is asked for."""
     ext = state.get("pending_service_ext")
     if isinstance(ext, int) and ext in SERVICE_NAME_BY_EXT:
         return ext
@@ -115,7 +150,15 @@ def _service_ext(state: Dict[str, Any]) -> int:
         return 1
     if itype == "fire":
         return 3
-    return 2
+    if itype == "medical":
+        return 2
+    return None
+
+
+def _choice_reply(state: Dict[str, Any], style: str) -> Dict[str, Any]:
+    question = reply_t("ask_service_choice", style)
+    _set_pending(state, "service_choice", question)
+    return {"reply": question, "request_location_consent": False}
 
 
 def _set_pending(state: Dict[str, Any], topic: str, text: str) -> None:
@@ -125,15 +168,27 @@ def _set_pending(state: Dict[str, Any], topic: str, text: str) -> None:
         asked.append(topic)
 
 
-def _status_reply(session: Any, state: Dict[str, Any], style: str) -> str:
-    ext = _service_ext(state)
+def _status_reply(session: Any, state: Dict[str, Any], style: str, ext: Optional[int] = None) -> str:
+    ext = ext or _service_ext(state)
+    if ext is None:
+        return reply_t("ask_service_choice", style)
     service = SERVICE_NAME_BY_EXT.get(ext, "emergency")
     if ext in getattr(session, "services", {}) or state.get("service_confirmed_ext") == ext:
         loc = (state.get("facts") or {}).get("location") or "your location (share a landmark or tap ALLOW LOCATION)"
         resp_ack = bool(state.get("responder_acknowledged") or getattr(session, "responder_acknowledged", False))
         key = "status_acknowledged" if resp_ack else "status_recorded"
         return reply_t(key, style, service=service, loc=loc)
-    return reply_t("ask_service_confirm", style, service=service)
+    return reply_t("status_not_requested", style, service=service, service_cap=service.capitalize())
+
+
+def _looks_like_address(text: str) -> bool:
+    """A typed location must look like a place, not a question, a status request, or a situation report."""
+    from safety.safety_controller import _OUTDOOR_RE
+
+    t = (text or "").strip()
+    if not t or t.endswith("?") or _QUESTION_START.match(t) or _STATUS_WORDS.search(t) or _OUTDOOR_RE.search(t):
+        return False
+    return len(t.split()) <= 12
 
 
 def answer_pending(session: Any, state: Dict[str, Any], caller_text: str, style: str) -> Optional[Dict[str, Any]]:
@@ -149,17 +204,34 @@ def answer_pending(session: Any, state: Dict[str, Any], caller_text: str, style:
 
     # A status question about a service is answered from state, whatever the pending question is.
     if _is_status_question(caller_text) and not classify_short_reply(caller_text) and (services_known or _SERVICE_WORDS.search(caller_text)):
+        asked_ext = ext_from_text(caller_text)
         if services_known:
             if _ETA_WORDS.search(caller_text):
                 reply = reply_t("eta_unknown", style) + " " + reply_t("anything_else", style)
             else:
-                reply = _status_reply(session, state, style) + " " + reply_t("anything_else", style)
+                reply = _status_reply(session, state, style, asked_ext) + " " + reply_t("anything_else", style)
             state["pending_question"] = {"topic": "anything_else", "text": reply_t("anything_else", style)}
         else:
-            question = _status_reply(session, state, style)
+            question = _status_reply(session, state, style, asked_ext)
+            state["pending_service_ext"] = asked_ext or _service_ext(state)
             _set_pending(state, "service_confirmation", question)
             reply = question
         return {"reply": reply, "request_location_consent": False}
+
+    if is_gibberish(caller_text):
+        reply = reply_t("gibberish_reask", style)
+        if topic and isinstance(pq, dict) and pq.get("text"):
+            reply = f"{reply} {pq['text']}"
+        return {"reply": reply, "request_location_consent": False}
+
+    if _ACK_RE.search(caller_text or "") and not _SERVICE_WORDS.search(caller_text or ""):
+        n = int(state.get("ack_seq", 0))
+        state["ack_seq"] = n + 1  # one counter per call: repeated thanks always get a different line
+        ack = reply_t("ack_brief", style)
+        if n == 0 and topic and isinstance(pq, dict) and pq.get("text"):
+            return {"reply": f"{ack} {pq['text']}", "request_location_consent": False}
+        followups = ("ack_wait", "support_reask", "ask_what_happening", "anything_else")
+        return {"reply": f"{ack} {reply_t(followups[n % len(followups)], style)}", "request_location_consent": False}
 
     if topic in _SERVICE_CHOICE_TOPICS:
         ext = ext_from_text(caller_text)
@@ -175,7 +247,7 @@ def answer_pending(session: Any, state: Dict[str, Any], caller_text: str, style:
         return {"reply": question, "request_location_consent": False}
 
     answer = classify_short_reply(caller_text)
-    if topic in _MANUAL_TOPICS and answer is None:
+    if topic in (_MANUAL_TOPICS + _CONSENT_TOPICS) and answer is None and _looks_like_address(caller_text):
         typed = record_manual_location(session, state, caller_text, style)
         if typed:
             return {"reply": typed, "request_location_consent": False}
@@ -185,6 +257,8 @@ def answer_pending(session: Any, state: Dict[str, Any], caller_text: str, style:
 
     if topic in _SCENE_TOPICS:
         ext = _service_ext(state)
+        if ext is None:
+            return _choice_reply(state, style)
         name = SERVICE_NAME_BY_EXT[ext]
         ack = reply_t("scene_safe_ack" if answer == "yes" else "scene_unsafe_ack", style)
         question = reply_t("ask_service_confirm", style, service=name)
@@ -194,6 +268,8 @@ def answer_pending(session: Any, state: Dict[str, Any], caller_text: str, style:
 
     if topic in _SERVICE_TOPICS:
         ext = _service_ext(state)
+        if ext is None:
+            return _choice_reply(state, style)
         name = SERVICE_NAME_BY_EXT[ext]
         if answer == "yes":
             session.recommend_service(ext, reason="caller_confirmed", state="awaiting_confirmation")
@@ -211,6 +287,12 @@ def answer_pending(session: Any, state: Dict[str, Any], caller_text: str, style:
 
     if topic in _CONSENT_TOPICS:
         if answer == "yes":
+            if getattr(session, "mode", None) == "voice":
+                # Voice call: the page gets the location itself after this line; no button is shown.
+                question = reply_t("getting_location", style)
+                _set_pending(state, "browser_gps_share", question)
+                session.awaiting = "browser_gps_share"
+                return {"reply": question, "request_location_consent": True, "prompt_share_location_button": True}
             question = reply_t("tap_allow_location", style)
             _set_pending(state, "browser_gps_share", question)
             session.awaiting = "browser_gps_share"
@@ -224,6 +306,7 @@ def answer_pending(session: Any, state: Dict[str, Any], caller_text: str, style:
         state["pending_question"] = None
         if answer == "yes":
             return {"reply": reply_t("support_reask", style), "request_location_consent": False}
+        state["emergency_lifecycle_state"] = "INCIDENT_CLOSED"
         return {"reply": reply_t("closing_stay_safe", style), "request_location_consent": False}
 
     return None
@@ -244,7 +327,13 @@ def record_manual_location(session: Any, state: Dict[str, Any], text: str, style
     session.awaiting = None
     ack = reply_t("location_recorded_ack", style, loc=cleaned)
     if state.get("service_confirmed_ext"):
-        return f"{ack} {reply_t('stay_safe_recorded', style, service=SERVICE_NAME_BY_EXT.get(state['service_confirmed_ext'], 'emergency'))}"
-    question = reply_t("ask_service_confirm", style, service=SERVICE_NAME_BY_EXT[_service_ext(state)])
+        name = SERVICE_NAME_BY_EXT.get(state["service_confirmed_ext"], "emergency")
+        return reply_t("handoff_booked", style, service=name, loc=cleaned)
+    ext = _service_ext(state)
+    if ext is None:
+        choice = reply_t("ask_service_choice", style)
+        _set_pending(state, "service_choice", choice)
+        return f"{ack} {choice}"
+    question = reply_t("ask_service_confirm", style, service=SERVICE_NAME_BY_EXT[ext])
     _set_pending(state, "service_confirmation", question)
     return f"{ack} {question}"

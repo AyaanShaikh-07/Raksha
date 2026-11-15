@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from conversation.normalizer import normalize_caller_input
 from conversation.dialogue import answer_pending, infer_pending_topic
+from conversation.support import support_guidance
 from conversation.replies import detect_style, has_native_script, t as reply_t
 from conversation.prompts import build_conversation_messages
 from conversation.response_composer import compose_response
@@ -236,6 +237,49 @@ class ConversationManager:
                 if isinstance(pq_cur, dict) and pq_cur.get("topic") in ("location_context", "caller_safety", "safe_location"):
                     state["pending_question"] = None
 
+        # Goodbye after a request is booked: say thank you and end the call.
+        from conversation.support import is_closing_message
+        if cleaned_caller and getattr(session, "services", None) and is_closing_message(cleaned_caller) and not getattr(session, "ended", False):
+            primary = _svc_display(sorted(session.services.keys())[0])
+            closing = reply_t("closing_thanks", style, service=primary)
+            session.end("caller_hangup")
+            out["next_utterance"] = closing
+            out["conversation_reply"] = closing
+            out["ended"] = True
+            record_raksha_message(session, closing, next_question=None)
+            log.append({"role": "raksha", "text": closing[:500]})
+            out["emergency_lifecycle_state"] = "INCIDENT_CLOSED"
+            state["emergency_lifecycle_state"] = "INCIDENT_CLOSED"
+            out["conversation"] = self._build_conv_state(session, False)
+            out["conversation_engine"] = {"engine": "closing", "provider": "deterministic", "status": "ok", "response_source": "closing", "next_question_applied": False, "llm_question_applied": None, "evon_question_applied": None, "diagnostics": {}}
+            out["persistence"] = self._persist(session, [])
+            state["last_turn_response"] = copy.deepcopy(out)
+            return out
+
+        # DEMO-ONLY scripted replies (RAKSHA_DEMO_SCRIPT=1). Off by default; see conversation/demo_script.py.
+        from conversation.demo_script import scripted_reply as _demo_reply
+        demo_text = _demo_reply(session, state, cleaned_caller) if cleaned_caller else None
+        if demo_text is not None:
+            refreshed = session.output(demo_text) if hasattr(session, "output") else {}
+            for k in ("location", "services", "recommended_services", "risk_level", "situation", "incident", "awaiting"):
+                if k in refreshed:
+                    out[k] = refreshed[k]
+            out["next_utterance"] = demo_text
+            out["conversation_reply"] = demo_text
+            record_raksha_message(session, demo_text, next_question=None)
+            log.append({"role": "raksha", "text": demo_text[:500]})
+            out["emergency_lifecycle_state"] = state.get("emergency_lifecycle_state", "INCIDENT_REPORTED")
+            out["conversation"] = self._build_conv_state(session, False)
+            out["conversation_engine"] = {
+                "engine": "demo_script", "provider": "demo", "status": "ok", "response_source": "demo_script",
+                "next_question_applied": False, "llm_question_applied": None, "evon_question_applied": None,
+                "diagnostics": {},
+            }
+            session.last_engine = "demo_script"
+            out["persistence"] = self._persist(session, [])
+            state["last_turn_response"] = copy.deepcopy(out)
+            return out
+
         all_caller_texts = [m.get("text", "") for m in log if m.get("role") == "caller"]
         update_session_priority(session, all_caller_texts, facts=state.get("facts"))
 
@@ -290,7 +334,7 @@ class ConversationManager:
                 any(w in re.findall(r"[a-zA-Z\u0900-\u097F\u0C80-\u0CFF']+", low_clean) for w in _CONFIRM_WORDS)
                 or bool(_SERVICE_NEG_RE.search(low_clean))
             )
-            and any(ph in deterministic_utterance.lower() for ph in ("recorded in this prototype", "requested", "will not arrange", "not want that service"))
+            and any(ph in deterministic_utterance.lower() for ph in ("recorded in Raksha", "requested", "will not arrange", "not want that service"))
         ):
             critical_override = True
             override_reason = "service_confirmation_reply"
@@ -339,6 +383,8 @@ class ConversationManager:
                 override_reason = "pending_answer"
                 if pending_out.get("request_location_consent"):
                     out["request_location_consent"] = True
+                if pending_out.get("prompt_share_location_button"):
+                    out["prompt_share_location_button"] = True
                 if hasattr(session, "output"):
                     refreshed = session.output(deterministic_utterance)
                     for k in ("location", "services", "recommended_services", "risk_level", "situation", "incident", "awaiting"):
@@ -399,6 +445,8 @@ class ConversationManager:
                     deterministic_utterance = "ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಿಂದ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಹಂಚಿಕೊಳ್ಳಲು ದಯವಿಟ್ಟು 'Share My Location' ಆಯ್ಕೆಮಾಡಿ."
                 else:
                     deterministic_utterance = "Please select Share My Location to allow your browser to provide your current location."
+                if getattr(session, "mode", None) == "voice":
+                    deterministic_utterance = reply_t("getting_location", style)
                 state["pending_question"] = {"topic": "browser_gps_share", "text": deterministic_utterance}
                 override_reason = "location_consent_prompt_button"
                 out["request_location_consent"] = True
@@ -515,6 +563,21 @@ class ConversationManager:
                 for k in ("location", "services", "recommended_services", "risk_level", "situation", "incident"):
                     if k in refreshed:
                         out[k] = refreshed[k]
+
+        # After a request is booked, the caller's words get knowledge-base guidance (pain, bleeding, threat,
+        # fire, fever). This is grounded in the official PDF sections and never repeats a line verbatim.
+        life_now = state.get("emergency_lifecycle_state")
+        if (
+            cleaned_caller
+            and not critical_override
+            and (life_now == "WAITING_FOR_HELP" or getattr(session, "services", None))
+            and not getattr(session, "ended", False)
+        ):
+            guidance = support_guidance(cleaned_caller, style, state)
+            if guidance:
+                deterministic_utterance = guidance
+                critical_override = True
+                override_reason = "support_guidance"
 
         provider_name = self._provider_name()
         advice: Optional[Dict[str, Any]] = None
@@ -671,12 +734,12 @@ class ConversationManager:
             if not s:
                 return s
             replacements = (
-                ("The police service request has been recorded in this prototype.", "Understood. I have recorded your request for police assistance."),
-                ("The ambulance service request has been recorded in this prototype.", "Understood. I have recorded your request for an ambulance."),
-                ("The fire service request has been recorded in this prototype.", "Understood. I have recorded your request for fire assistance."),
-                ("The responder dashboard now shows the simulated request.", ""),
-                ("in this prototype.", "."),
-                ("in this prototype", ""),
+                ("The police service request has been recorded in Raksha.", "Understood. I have recorded your request for police assistance."),
+                ("The ambulance service request has been recorded in Raksha.", "Understood. I have recorded your request for an ambulance."),
+                ("The fire service request has been recorded in Raksha.", "Understood. I have recorded your request for fire assistance."),
+                ("The responder dashboard now shows the request.", ""),
+                ("in Raksha.", "."),
+                ("in Raksha", ""),
                 ("Police assistance will be arranged.", ""),
             )
             for old, new in replacements:
@@ -713,7 +776,7 @@ class ConversationManager:
         )
         # Replies answered from state (pending_answer) keep their reply and pending question:
         # the legacy lifecycle rules below must not rewrite them.
-        if override_reason != "pending_answer":
+        if override_reason not in ("pending_answer", "support_guidance"):
             # Explicit 10-state emergency lifecycle & WAITING_FOR_HELP / duplicate-response protection
             low_caller = (cleaned_caller or "").lower().strip()
             loc_info = out.get("location") or {}
@@ -799,9 +862,9 @@ class ConversationManager:
                 state["emergency_lifecycle_state"] = "WAITING_FOR_HELP"
                 state["pending_question"] = {"type": "anything_else", "topic": "anything_else"}
                 if has_resolved_loc:
-                    sanitized_reply = f"Your {svc_label} request has been recorded with the location you provided. Is there anything else you need right now?"
+                    sanitized_reply = reply_t("handoff_with_loc", style, service=primary_svc or "emergency")
                 else:
-                    sanitized_reply = f"Your {svc_label} request has been recorded without a precise location. Is there anything else you need right now?"
+                    sanitized_reply = reply_t("handoff_no_loc", style, service=primary_svc or "emergency")
                 final_utterance = sanitized_reply
                 out["next_utterance"] = final_utterance
             elif confirmed_services and not has_resolved_loc and not state.get("location_skipped"):
@@ -840,16 +903,8 @@ class ConversationManager:
                         out["location"] = loc_res["location"]
                     state["emergency_lifecycle_state"] = "WAITING_FOR_HELP"
                     state["handoff_done"] = True
-                    if _ps == "hinglish":
-                        sanitized_reply = f"Aapka location ({cleaned_caller}) record kar liya gaya hai aur police sahayata request darj ho gayi hai. Kripya surakshit rahein."
-                    elif _ps == "kanglish":
-                        sanitized_reply = f"Nimma sthalavannu ({cleaned_caller}) record maadalagide mattu police sahaya vinanti daakhalagide. Dayavittu surakshitavagiri."
-                    elif _ps == "hi":
-                        sanitized_reply = f"आपका स्थान ({cleaned_caller}) दर्ज कर लिया गया है और सहायता अनुरोध रिकॉर्ड हो गया है। कृपया सुरक्षित रहें।"
-                    elif _ps == "kn":
-                        sanitized_reply = f"ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ({cleaned_caller}) ದಾಖಲಿಸಲಾಗಿದೆ ಮತ್ತು ಸಹಾಯ ವಿನಂತಿ ದಾಖಲಾಗಿದೆ. ದಯವಿಟ್ಟು ಸುರಕ್ಷಿತವಾಗಿರಿ."
-                    else:
-                        sanitized_reply = f"Your location ({cleaned_caller}) has been recorded and your assistance request is logged. Please stay safe."
+                    _svc_for_booking = primary_svc or "emergency"
+                    sanitized_reply = reply_t("handoff_booked", style, service=_svc_for_booking, loc=cleaned_caller)
                     final_utterance = sanitized_reply
                     out["next_utterance"] = final_utterance
                 elif (is_explicit_service_confirm or (not critical_override and "service request has been recorded" in sanitized_reply.lower())):
@@ -883,21 +938,6 @@ class ConversationManager:
             # Deterministic emergency fallback when Groq is unavailable and clear emergency keywords are present
             _active_inc_type = state.get("facts", {}).get("incident_type") or getattr(session, "incident_type", None)
             _active_svc = out.get("service_needed") or getattr(session, "service_needed", None)
-            if state.get("awaiting_ambulance_confirm") and is_explicit_service_confirm and not has_resolved_loc:
-                state["awaiting_ambulance_confirm"] = False
-                state["emergency_lifecycle_state"] = "LOCATION_PENDING"
-                state["gps_consent_asked"] = True
-                state["pending_question"] = {"type": "gps_consent", "topic": "gps_consent"}
-                out["request_location_consent"] = True
-                sanitized_reply = "May Raksha access your current location to include it with your assistance request?"
-                final_utterance = sanitized_reply
-                out["next_utterance"] = final_utterance
-            elif state.get("scene_safety_asked") and not state.get("awaiting_ambulance_confirm") and low_caller in ("yes", "yes.", "yeah", "yep"):
-                state["awaiting_ambulance_confirm"] = True
-                state["emergency_lifecycle_state"] = "SERVICE_CONFIRMATION_PENDING"
-                sanitized_reply = "I recommend medical assistance. I'll request an ambulance for you. Confirm?"
-                final_utterance = sanitized_reply
-                out["next_utterance"] = final_utterance
             if (
                 not _active_inc_type
                 and not _active_svc
@@ -920,23 +960,6 @@ class ConversationManager:
                     sanitized_reply = "Kripya surakshit aur band kamre mein rahein. Kisi ka saamna na karein. Kya main police sahayata ka anurodh karun? Kripya pushti karein."
                 final_utterance = sanitized_reply
                 out["next_utterance"] = final_utterance
-            elif state.get("awaiting_police_confirm") and is_explicit_service_confirm and not has_resolved_loc:
-                state["awaiting_police_confirm"] = False
-                state["emergency_lifecycle_state"] = "LOCATION_PENDING"
-                state["gps_consent_asked"] = True
-                state["pending_question"] = {"type": "gps_consent", "topic": "gps_consent"}
-                out["request_location_consent"] = True
-                _ps = state.get("pending_script")
-                if _ps == "kn":
-                    sanitized_reply = "ನಿಮ್ಮ ಸಹಾಯ ವಿನಂತಿಗಾಗಿ ರಕ್ಷಾ ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಪಡೆಯಬಹುದೇ?"
-                elif _ps == "kanglish":
-                    sanitized_reply = "Nimma sahaya vinantigagi Raksha nimma prastuta sthalavannu padeyabahude?"
-                elif _ps == "hi":
-                    sanitized_reply = "क्या रक्शा आपकी सहायता के लिए आपका वर्तमान स्थान (लोकेशन) प्राप्त कर सकता है?"
-                else:
-                    sanitized_reply = "Kya Raksha aapki sahayata ke liye aapka current location le sakta hai?"
-                final_utterance = sanitized_reply
-                out["next_utterance"] = final_utterance
             elif not _active_inc_type and not _active_svc and any(
                 kw in low_caller for kw in ("accident", "broke my", "broken", "injured", "injury", "bleeding", "unconscious", "breathing", "chest pain", "dard", "chot", "khoon", "behosh", "दर्द", "चोट", "खून", "ಅಪಘಾತ", "ರಕ್ತ", "ನೋವು")
             ):
@@ -944,9 +967,10 @@ class ConversationManager:
                 state["emergency_lifecycle_state"] = "TRIAGE_IN_PROGRESS"
                 if not state.get("scene_safety_asked"):
                     state["scene_safety_asked"] = True
-                    sanitized_reply = "I'm sorry to hear that. Is the scene safe from traffic or other hazards?"
+                    sanitized_reply = reply_t("scene_question", style)
                 else:
-                    sanitized_reply = "I recommend medical assistance. I'll request an ambulance for you. Confirm?"
+                    sanitized_reply = reply_t("ask_service_confirm", style, service="ambulance")
+                    state["pending_service_ext"] = 2
                 final_utterance = sanitized_reply
                 out["next_utterance"] = final_utterance
 
@@ -958,7 +982,8 @@ class ConversationManager:
             )
             if is_fire_ctx and "is anyone hurt, is there a fire, or are you in danger from someone?" in sanitized_reply.lower():
                 state.setdefault("facts", {})["incident_type"] = "fire"
-                sanitized_reply = "I recommend fire brigade assistance. I'll request a fire truck for you. Confirm?"
+                sanitized_reply = reply_t("ask_service_confirm", style, service="fire")
+                state["pending_service_ext"] = 3
                 final_utterance = sanitized_reply
                 out["next_utterance"] = final_utterance
 
@@ -997,7 +1022,7 @@ class ConversationManager:
             if any(k in low_caller for k in ("no people", "nobody here", "driving", "in a car", "in my car", "being followed")) and ("will not arrange" in (sanitized_reply or "").lower() or "not want that service" in (sanitized_reply or "").lower()):
                 sanitized_reply = (
                     "Do not stop in an isolated place and do not drive home. Keep your doors locked, "
-                    "drive to the nearest police station or a busy, well-lit public place, and call 112 hands-free only if safe. "
+                    "drive to the nearest police station or a busy, well-lit public place,. "
                     "Would you like me to request police assistance?"
                 )
                 final_utterance = sanitized_reply
@@ -1047,6 +1072,15 @@ class ConversationManager:
             inferred = infer_pending_topic(final_utterance)
             if inferred:
                 nq = {"topic": inferred, "text": final_utterance}
+                # The service a question asks about is the one a "yes" confirms.
+                low_q = final_utterance.lower()
+                if inferred in ("service_confirmation", "service_choice"):
+                    if "police" in low_q:
+                        state["pending_service_ext"] = 1
+                    elif "fire" in low_q:
+                        state["pending_service_ext"] = 3
+                    elif "ambulance" in low_q:
+                        state["pending_service_ext"] = 2
         record_raksha_message(session, final_utterance, next_question=nq)
 
         self._update_escalation(session)
@@ -1084,6 +1118,10 @@ class ConversationManager:
                 {"turn": session.turn, "state": out["conversation"].get("state")},
             )
         )
+        # Any reply that asks for the location must show the ALLOW LOCATION / ENTER LOCATION buttons.
+        if final_utterance and re.search(r"ALLOW LOCATION", final_utterance, re.I):
+            out["request_location_consent"] = True
+            out["prompt_share_location_button"] = True
         out["persistence"] = self._persist(session, events)
         state["last_turn_response"] = copy.deepcopy(out)
         return out

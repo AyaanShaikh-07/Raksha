@@ -362,7 +362,6 @@ body[data-view="chat"] footer { display: none; }
           <div class="stat"><div class="k">Caller tone</div><div class="v" id="tone">–</div></div>
           <div class="stat"><div class="k">Mode</div><div class="v" id="modeStat">voice</div></div>
         </div>
-        <p id="human" class="human" hidden>⚠️ Needs human dispatcher — Human takeover recommended</p>
         <div id="firstAidBanner" class="dup-alert" hidden></div>
         <div id="dupAlert" class="dup-alert" hidden></div>
       </section>
@@ -398,7 +397,6 @@ body[data-view="chat"] footer { display: none; }
       <section class="card">
         <h2>Emergency information</h2>
         <ul class="info-list">
-          <li><strong>Simulated prototype.</strong> Raksha never calls emergency services and sends no one; every department status is simulated.</li>
           <li><strong>Can't speak openly?</strong> Use <a href="#chat" id="openDiscreetLink">Discreet chat</a> for silent, short replies.</li>
           <li><strong>Privacy.</strong> Audio and location are used only during the live session.</li>
           <li><strong>No account needed.</strong> Voice, chat and discreet mode work without signing in.</li>
@@ -679,7 +677,7 @@ body[data-view="chat"] footer { display: none; }
       <input type="text" id="say" placeholder="Type message in English, हिन्दी, ಕನ್ನಡ, or Romanized…">
       <button id="btnSend" class="primary" type="submit">Send</button>
     </form>
-    <p class="chat-note">Raksha cannot contact emergency services directly. For immediate real-world emergency assistance in India, call 112.</p>
+    <p class="chat-note">Raksha cannot contact emergency services directly.</p>
   </div>
 </div>
 
@@ -865,6 +863,16 @@ body[data-view="chat"] footer { display: none; }
   }
   const prismaActive = () => !!(cfg && cfg.stt && cfg.stt.active_provider === "gnani-prisma");
   let recCtx = null;  // active Prisma recording
+  // Hands-free call: after each reply the page listens again, and each turn ends when the caller pauses.
+  let handsFree = true, autoTimer = null;
+  const SILENCE_END_MS = 1300, NO_SPEECH_MS = 8000, SPEECH_RMS = 0.015;
+  function autoListen(waited = 0) {
+    if (!handsFree || !callId || currentMode !== "voice") return;
+    if (recCtx) return;
+    if (activeAudio && waited < 60000) { setTimeout(() => autoListen(waited + 300), 300); return; }
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(() => { if (handsFree && callId && !recCtx && !activeAudio && currentMode === "voice") startPrismaRecording(); }, 400);
+  }
 
   function updateMicUI() {
     const listening = !!rec || !!recCtx;
@@ -975,7 +983,6 @@ body[data-view="chat"] footer { display: none; }
       ? `${Math.round(out.classification_confidence * 100)}% (${out.classification_source || "rules"})`
       : "–";
     $("modeStat").textContent = out.mode || currentMode;
-    $("human").hidden = !out.needs_human;
     $("firstAidBanner").hidden = !out.first_aid_active;
     if (out.first_aid_disclaimer) $("firstAidBanner").textContent = `⚠️ ${out.first_aid_disclaimer}`;
 
@@ -1282,6 +1289,9 @@ body[data-view="chat"] footer { display: none; }
       const reply = out.conversation_reply || out.next_utterance;
       if (reply) addMsg("bot", reply);
       document.querySelectorAll(".loc-consent-wrap").forEach((el) => el.remove());
+      // The location answer is read aloud too, then the page listens again (hands-free call).
+      if (reply) { try { await speak(reply, out.reply_language, out.tts); } catch (e) {} }
+      if (!out.ended) autoListen();
     }
   }
   window.allowLocationDirect = allowLocationDirect;
@@ -1557,7 +1567,7 @@ body[data-view="chat"] footer { display: none; }
       pendingLocationConsent = false;
       document.querySelectorAll(".loc-consent-wrap").forEach((el) => el.remove());
       $("btnShareLoc").classList.remove("primary");
-    } else if (asksLocationConsent) {
+    } else if (asksLocationConsent && currentMode !== "voice") {
       pendingLocationConsent = true;
       if (!document.querySelector(".loc-consent-wrap")) {
         const wrap = document.createElement("div");
@@ -1586,6 +1596,10 @@ body[data-view="chat"] footer { display: none; }
       setLive(false);
     }
     await speak(reply, out.reply_language, out.tts);
+    // Voice call: the caller said yes to sharing location, so the page gets the location itself (no button).
+    if (currentMode === "voice" && out.prompt_share_location_button && !out.ended && callId) {
+      await allowLocationDirect();
+    }
     if (currentMode === "voice" && $("voiceState").dataset.state === "generating") setVoiceState("ready");
   }
 
@@ -1656,9 +1670,23 @@ body[data-view="chat"] footer { display: none; }
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     const mute = ctx.createGain(); mute.gain.value = 0;
     const chunks = [];
-    proc.onaudioprocess = (ev) => chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+    const startedAt = Date.now();
+    let spoke = false, lastVoiceAt = 0;
+    const rec0 = { discard: false };
+    proc.onaudioprocess = (ev) => {
+      const data = new Float32Array(ev.inputBuffer.getChannelData(0));
+      chunks.push(data);
+      if (!handsFree || !recCtx) return;
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+      const rms = Math.sqrt(sum / Math.max(1, data.length));
+      const now = Date.now();
+      if (rms > SPEECH_RMS) { spoke = true; lastVoiceAt = now; }
+      if (spoke && now - lastVoiceAt > SILENCE_END_MS) { stopPrismaRecording(); }
+      else if (!spoke && now - startedAt > NO_SPEECH_MS) { rec0.discard = true; stopPrismaRecording(); }
+    };
     src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
-    recCtx = { stream, ctx, proc, chunks, timer: setTimeout(() => stopPrismaRecording(), 30000) };
+    recCtx = { stream, ctx, proc, chunks, rec0, timer: setTimeout(() => stopPrismaRecording(), 30000) };
     $("micWav").textContent = "Stop recording";
     updateMicUI();
     setVoiceState("listening", "tap again when you finish speaking");
@@ -1675,8 +1703,9 @@ body[data-view="chat"] footer { display: none; }
     try { await r.ctx.close(); } catch (e) {}
     $("micWav").textContent = "Record for Gnani Prisma";
     updateMicUI();
+    if (r.rec0 && r.rec0.discard) { setVoiceState("ready", "listening"); autoListen(); return; }
     const total = r.chunks.reduce((a, c) => a + c.length, 0);
-    if (total < rate * 0.4) { setVoiceState("error", "recording too short; tap, speak, then tap again"); return; }
+    if (total < rate * 0.4) { setVoiceState("ready", "listening"); autoListen(); return; }
     const merged = new Float32Array(total);
     let off = 0;
     for (const c of r.chunks) { merged.set(c, off); off += c.length; }
@@ -1709,7 +1738,9 @@ body[data-view="chat"] footer { display: none; }
       addMsg("caller", heard || "[no speech detected]");
       if (!heard) addMsg("sys", "No speech was detected. Speak a little louder or closer to the microphone, then try again.");
       setVoiceState("generating");
+      if (out.ended) handsFree = false;
       await applyTurnResponse(out);
+      autoListen();
     } finally {
       $("mic").disabled = false; $("micWav").disabled = !callId;
     }
@@ -1834,7 +1865,7 @@ body[data-view="chat"] footer { display: none; }
   // Main microphone: first tap starts the voice session (Raksha greets you); later taps start/stop listening.
   // Gnani Prisma transcribes when live speech is enabled; otherwise browser speech input is used and labelled.
   $("mic").onclick = safe(async () => {
-    if (!callId) { await startCall({ mode: "voice" }); return; }
+    if (!callId) { handsFree = true; await startCall({ mode: "voice" }); autoListen(); return; }
     if (currentMode !== "voice") setModeUI("voice");
     if (prismaActive()) {
       if (recCtx) await stopPrismaRecording(); else await startPrismaRecording();
@@ -2063,7 +2094,7 @@ body[data-view="chat"] footer { display: none; }
         const svcName = _qtPendingSvc ? (_qtPendingSvc.svc.charAt(0).toUpperCase() + _qtPendingSvc.svc.slice(1)) : "Emergency";
         addMsg("sys", `${svcName} request has been recorded with your location (±${Math.round(g.gps.accuracy || 0)} m).`);
         if ($("qtFollowupStep")) {
-          $("qtFollowupStep").innerHTML = `<div style="padding:10px;border-radius:8px;background:#064e3b;color:#d1fae5;font-weight:600">${svcName} request has been recorded with your location and is visible on the responder dashboard. For immediate real-world emergency assistance, call 112.</div>`;
+          $("qtFollowupStep").innerHTML = `<div style="padding:10px;border-radius:8px;background:#064e3b;color:#d1fae5;font-weight:600">${svcName} request has been recorded with your location and is visible on the responder dashboard.</div>`;
           $("qtFollowupStep").hidden = false;
         }
       } else {
@@ -2089,7 +2120,7 @@ body[data-view="chat"] footer { display: none; }
       const svcName = _qtPendingSvc ? (_qtPendingSvc.svc.charAt(0).toUpperCase() + _qtPendingSvc.svc.slice(1)) : "Emergency";
       addMsg("sys", `${svcName} request has been recorded with location: ${label}`);
       if ($("qtFollowupStep")) {
-        $("qtFollowupStep").innerHTML = `<div style="padding:10px;border-radius:8px;background:#064e3b;color:#d1fae5;font-weight:600">${svcName} request has been recorded with your location (${esc(label)}) and is visible on the responder dashboard. For immediate real-world emergency assistance, call 112.</div>`;
+        $("qtFollowupStep").innerHTML = `<div style="padding:10px;border-radius:8px;background:#064e3b;color:#d1fae5;font-weight:600">${svcName} request has been recorded with your location (${esc(label)}) and is visible on the responder dashboard.</div>`;
         $("qtFollowupStep").hidden = false;
       }
     });
