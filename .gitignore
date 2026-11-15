@@ -50,3 +50,7 @@ __MACOSX/
 Thumbs.db
 .vscode/
 .idea/
+
+# --- Local persistence spool (unsaved incident writes; may contain incident data) ---
+raksha_pending_writes.jsonl
+*.jsonl.tmp

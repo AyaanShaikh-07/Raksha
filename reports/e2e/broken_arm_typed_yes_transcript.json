@@ -1,0 +1,26 @@
+[
+  {
+    "user": "I had an accident and broke my arm",
+    "bot": "I'm sorry to hear that. Is the scene safe from traffic or other hazards?"
+  },
+  {
+    "user": "Yes",
+    "bot": "I recommend medical assistance. I'll request an ambulance for you. Confirm?"
+  },
+  {
+    "user": "Yes",
+    "bot": "May Raksha access your current location to include it with your assistance request?"
+  },
+  {
+    "user": "Yes",
+    "bot": "Your location appears to be St. Joseph's Indian High School, 1st Cross Road, D'Souza Layout, Shanthala Nagar, Ashokanagar, Bengaluru Central City Corporation, Bengaluru, Bangalore North, Bengaluru Urban, Karnataka, 560001, India. Is this correct?"
+  },
+  {
+    "user": "Yes",
+    "bot": "I recommend medical assistance. I'll request an ambulance for you. Confirm?"
+  },
+  {
+    "user": "Where is the ambulance?",
+    "bot": "Your emergency request for your recorded location is recorded in Raksha (not yet marked Acknowledged by a responder). For immediate real-world help, please call 112."
+  }
+]

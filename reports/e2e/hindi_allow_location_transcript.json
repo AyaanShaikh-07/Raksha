@@ -1,0 +1,18 @@
+[
+  {
+    "user": "Mere ghar me koi hai. Mujhe darr lag raha hai",
+    "bot": "Kripya surakshit aur band kamre mein rahein. Kisi ka saamna na karein. Kya main police sahayata ka anurodh karun? Kripya pushti karein."
+  },
+  {
+    "user": "haan",
+    "bot": "Kya Raksha aapki sahayata ke liye aapka current location le sakta hai?"
+  },
+  {
+    "user": "haan",
+    "bot": "Kripya screen par ALLOW LOCATION dabayein ya apna address/landmark likhein."
+  },
+  {
+    "action": "CLICK_ALLOW_LOCATION",
+    "bot": "आपकी लोकेशन Coordinates (17.3616, 78.4747) प्रतीत होती है। क्या यह सही है?"
+  }
+]

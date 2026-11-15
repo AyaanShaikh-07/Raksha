@@ -1,0 +1,2485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1220">
+<meta name="description" content="Raksha: multilingual emergency communication assistant (simulated prototype).">
+<link rel="manifest" href="/raksha/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/raksha/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/raksha/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Raksha">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Raksha — Multilingual Emergency Triage & Communication (Simulation)</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="/raksha/assets/route_map.js?v=2.1.0-a715fca"></script>
+<style>
+:root {
+  --bg: #0a1220; --surface: #0f1b2e; --surface-2: #142540; --line: #1f3352; --line-strong: #2b4670;
+  --ink: #e7eef8; --muted: #94a6c0; --accent: #38bdf8; --accent-ink: #04121f; --accent-2: #2563eb;
+  --police: #60a5fa; --med: #f87171; --fire: #fb923c; --ok: #34d399; --warn: #fbbf24;
+  --warn-bg: #2f2408; --warn-ink: #fcd34d; --crit: #f87171; --chip: #172a48;
+  --radius: 14px; --shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 10px 30px rgba(0,0,0,.25);
+  color-scheme: dark;
+}
+body.discreet-mode {
+  --bg: #070b13; --surface: #0b1220; --surface-2: #101a2c; --line: #18243a; --line-strong: #22324d;
+  --ink: #c9d3e1; --muted: #7d8ca3; --accent: #7aa2c7; --accent-ink: #050a12; --chip: #121d31;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Kannada", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body[data-view="chat"] { height: 100vh; height: 100dvh; overflow: hidden; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Safety banner: always visible in every view and mode */
+.banner { background: var(--warn-bg); color: var(--warn-ink); padding: 7px 16px; font-weight: 700; font-size: 13px; text-align: center; border-bottom: 1px solid #4a3a10; }
+.banner small { display: inline; font-weight: 500; margin-left: 6px; opacity: .9; }
+.banner .emergency-call-notice { display: block; margin-top: 2px; font-weight: 700; }
+
+/* App header */
+.appbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: rgba(10,18,32,.85); backdrop-filter: blur(6px); flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-mark { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff; flex: none; }
+.brand-name { font-weight: 700; font-size: 18px; letter-spacing: .01em; }
+.brand-sub { color: var(--muted); font-size: 12px; }
+.appbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--chip); border: 1px solid var(--line); font-size: 12px; color: var(--muted); max-width: 100%; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--crit); } .dot.live { background: var(--accent); }
+.linkbtn { text-decoration: none; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line-strong); color: var(--ink); background: var(--surface); }
+.linkbtn:hover { border-color: var(--accent); }
+
+/* Controls */
+button { font: inherit; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); border-radius: 10px; padding: 8px 14px; cursor: pointer; transition: background .15s, border-color .15s, opacity .15s; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+button.ghost { background: transparent; }
+button.danger { color: var(--crit); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.on { outline: 2px solid var(--crit); }
+input[type=text] { font: inherit; flex: 1 1 200px; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); }
+input[type=text]::placeholder { color: #6f819c; }
+select { font: inherit; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+label { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.muted { color: var(--muted); font-size: 13px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); min-width: 0; }
+.card h2 { margin: 0 0 12px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chip { background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 500; }
+.chip.warn { background: var(--warn-bg); color: var(--warn-ink); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.stat .v { font-weight: 600; overflow-wrap: anywhere; }
+.risk-critical { color: var(--crit); } .risk-high { color: var(--fire); } .risk-medium { color: var(--accent); } .risk-low { color: var(--ok); }
+.human { color: var(--crit); font-weight: 700; margin: 8px 0 0; }
+.dup-alert, .alert.warn { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid #4a3a10; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+.alert { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.svc { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.svc:last-child { border-bottom: 0; }
+.ext { font-weight: 700; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; flex: none; }
+.ext.e1 { background: #2563eb; } .ext.e2 { background: #dc2626; } .ext.e3 { background: #ea580c; }
+.list-sm { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.list-sm li { margin-bottom: 4px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; max-height: 280px; overflow: auto; color: var(--muted); }
+code { font-size: 12px; }
+.keypad button { min-width: 96px; font-weight: 600; }
+.k1 { color: var(--police); } .k2 { color: var(--med); } .k3 { color: var(--fire); }
+
+/* Map */
+#map svg { width: 100%; height: auto; display: block; }
+#map .leaflet-host { height: 340px; border-radius: 10px; border: 1px solid var(--line); }
+.rk-icon { background: none; border: 0; }
+.rk-straight-tip { background: #fff; color: #3c4043; border: 1px solid #5f6368; font-weight: 600; box-shadow: none; }
+.route-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 6px; }
+.route-controls select { max-width: 100%; min-width: 0; flex: 1 1 220px; }
+.route-sum { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+.route-main { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.route-time { font-size: 20px; font-weight: 700; color: var(--ok); }
+.route-dist { color: var(--muted); font-weight: 600; }
+.route-dist-fallback { font-size: 16px; font-weight: 700; }
+.route-dest { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.route-dest-name { font-weight: 700; }
+.route-note { font-size: 12px; margin-top: 2px; }
+.route-fallback, .route-unavail { background: var(--warn-bg); color: var(--warn-ink); }
+
+/* Transcript and messages (shared by both views; the element moves between them) */
+#transcript { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+#transcript:empty::before { content: attr(data-empty); color: var(--muted); font-size: 13px; text-align: center; margin: auto; padding: 24px 8px; }
+.msg { padding: 9px 13px; border-radius: 14px; max-width: min(78%, 620px); overflow-wrap: anywhere; line-height: 1.45; }
+.msg.caller { align-self: flex-end; background: var(--accent-2); color: #fff; border-bottom-right-radius: 4px; }
+.msg.bot { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.sys { align-self: center; color: var(--muted); font-size: 12px; background: transparent; padding: 2px 8px; max-width: 92%; text-align: center; }
+body.discreet-mode .msg.caller { background: #1e3a5f; }
+#interim { color: var(--muted); font-style: italic; min-height: 1.4em; font-size: 14px; text-align: center; }
+
+/* Layout */
+.view { flex: 1; min-height: 0; }
+.voice-main { width: 100%; max-width: 1240px; margin: 0 auto; padding: 22px 20px 96px; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+/* Voice hero */
+.hero { text-align: center; padding: 28px 22px 22px; }
+.hero h1 { margin: 0 0 6px; font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+.hero p.lead { margin: 0 auto 22px; max-width: 520px; color: var(--muted); }
+.mic-wrap { position: relative; width: 132px; height: 132px; margin: 0 auto 12px; }
+.mic-wrap::before { content: ""; position: absolute; inset: -10px; border-radius: 50%; border: 2px solid rgba(56,189,248,.25); opacity: 0; pointer-events: none; }
+#mic.on + .ring, .mic-wrap.listening::before { opacity: 1; animation: pulse 1.6s ease-out infinite; }
+@keyframes pulse { 0% { transform: scale(.94); opacity: .9; } 100% { transform: scale(1.18); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mic-wrap.listening::before { animation: none; opacity: 1; } }
+#mic { position: relative; z-index: 1; width: 132px; height: 132px; border-radius: 50%; border: 0; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #4cc9ff, #0284c7 70%); color: #fff; box-shadow: 0 12px 34px rgba(14,165,233,.35); padding: 0; }
+#mic:hover { filter: brightness(1.06); }
+#mic.on { background: radial-gradient(circle at 35% 30%, #ff8a80, #dc2626 70%); box-shadow: 0 12px 34px rgba(220,38,38,.35); outline: none; }
+#mic svg { width: 46px; height: 46px; }
+#micLabel { font-weight: 600; margin-bottom: 4px; }
+.status-line { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
+.voice-actions { justify-content: center; margin: 14px 0 0; }
+.transcript-card #transcript { height: 320px; padding-right: 4px; }
+
+/* Details */
+details.tools { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+details.tools > summary { list-style: none; cursor: pointer; padding: 14px 18px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+details.tools > summary::-webkit-details-marker { display: none; }
+details.tools > summary::after { content: "Show"; font-size: 12px; color: var(--muted); font-weight: 500; }
+details.tools[open] > summary::after { content: "Hide"; }
+.tools-body { padding: 0 18px 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.tools-body .card { box-shadow: none; background: var(--bg); }
+.tools-body .wide { grid-column: 1 / -1; }
+
+/* Info panel */
+.info-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.info-list li { margin-bottom: 6px; }
+.info-list strong { color: var(--ink); }
+
+/* Chat launcher */
+.launcher { position: fixed; right: 24px; bottom: 24px; z-index: 50; display: flex; align-items: center; gap: 10px; padding: 12px 18px 12px 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-strong); box-shadow: 0 14px 34px rgba(0,0,0,.45); color: var(--ink); }
+.launcher:hover { border-color: var(--accent); }
+.launcher .lc-icon { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); flex: none; }
+.launcher .lc-text { text-align: left; line-height: 1.2; }
+.launcher .lc-title { font-weight: 650; font-size: 14px; }
+.launcher .lc-sub { font-size: 11px; color: var(--muted); }
+body[data-view="chat"] .launcher { display: none; }
+
+/* Chat view */
+#viewChat { display: flex; flex-direction: column; width: 100%; max-width: 920px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--surface); }
+#viewChat[hidden] { display: none; }
+.chat-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.chat-title { flex: 1; min-width: 160px; }
+.chat-title strong { display: block; font-size: 16px; }
+.chat-title span { font-size: 12px; color: var(--muted); }
+.segmented { display: inline-flex; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 12px; padding: 3px; }
+.segmented button { border: 0; background: transparent; padding: 6px 14px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 13px; }
+.segmented button[aria-selected="true"] { background: var(--surface-2); color: var(--ink); box-shadow: 0 1px 0 rgba(255,255,255,.05) inset; }
+.chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat-body #transcript { flex: 1; min-height: 0; padding: 18px 18px 8px; }
+#typing { display: none; align-self: flex-start; margin: 0 18px 8px; padding: 8px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+body[data-view="chat"] #typing.show { display: inline-flex; gap: 6px; align-items: center; }
+.typing-dots { display: inline-flex; gap: 3px; }
+.typing-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+.typing-dots i:nth-child(2) { animation-delay: .2s; } .typing-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .typing-dots i { animation: none; opacity: .7; } }
+.composer { border-top: 1px solid var(--line); padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--surface); }
+.composer .row { margin-bottom: 8px; }
+.composer .row:last-child { margin-bottom: 0; }
+.composer .qreply { font-size: 13px; padding: 6px 12px; border-radius: 999px; }
+#say { font-size: 15px; padding: 11px 14px; border-radius: 12px; }
+#btnSend { padding: 10px 18px; border-radius: 12px; }
+.discreet-only { display: none; }
+body.discreet-mode .discreet-only { display: flex; }
+body.discreet-mode .hide-discreet { display: none !important; }
+.chat-note { font-size: 11px; color: var(--muted); margin: 6px 2px 0; }
+
+/* Voice states, reply controls, end-of-call summary */
+#voiceState { display: inline-flex; align-items: center; gap: 8px; margin: 10px auto 0; padding: 5px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--chip); border: 1px solid var(--line); }
+#voiceState::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+#voiceState[data-state="ready"]::before { background: var(--ok); }
+#voiceState[data-state="listening"]::before { background: var(--crit); }
+#voiceState[data-state="processing"]::before, #voiceState[data-state="generating"]::before { background: var(--warn); }
+#voiceState[data-state="speaking"]::before { background: var(--accent); }
+#voiceState[data-state="error"] { color: var(--crit); border-color: var(--crit); }
+#voiceState[data-state="error"]::before { background: var(--crit); }
+#mic:disabled { opacity: .55; cursor: progress; }
+.summary-list { margin: 0; padding-left: 18px; font-size: 14px; }
+.summary-list li { margin-bottom: 4px; }
+/* PWA, location card and account screens */
+#offlineBanner { background: #3b1414; color: #fecaca; text-align: center; padding: 6px 12px; font-size: 13px; font-weight: 600; }
+.loc-summary { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.loc-panel { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 13px; }
+.loc-panel p { margin: 0 0 10px; }
+.loc-panel .row { margin-bottom: 0; }
+#chatLocSlot .card { margin: 10px 14px 0; padding: 10px 12px; box-shadow: none; background: var(--surface-2); }
+#chatLocSlot .card h2 { margin-bottom: 4px; }
+#chatLocSlot .loc-summary { margin-bottom: 6px; }
+#viewAccount { width: 100%; max-width: 640px; margin: 0 auto; padding: 22px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
+#viewAccount[hidden] { display: none; }
+.acct-head { display: flex; align-items: center; gap: 12px; }
+.acct-head h1 { margin: 0; font-size: 20px; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.field > label, .field > span.lbl { font-size: 13px; color: var(--ink); font-weight: 600; }
+.field input[type=text], .field input[type=tel], .field select { width: 100%; flex: none; }
+input[type=tel] { font: inherit; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); }
+.phone-row { display: flex; gap: 8px; }
+.phone-row input { flex: 1; }
+.phone-prefix { display: grid; place-items: center; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-weight: 600; }
+.otp-input { letter-spacing: .4em; font-size: 20px !important; text-align: center; }
+.acct-msg { min-height: 1.4em; font-size: 13px; margin: 6px 0 0; }
+.acct-msg.err { color: var(--crit); } .acct-msg.ok { color: var(--ok); }
+.notice-box { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid #4a3a10; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 0 0 12px; }
+.kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; font-size: 14px; margin-bottom: 12px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.privacy { font-size: 13px; color: var(--muted); }
+.privacy summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+body[data-view="account"] .launcher { display: none; }
+footer { max-width: 1240px; width: 100%; margin: 0 auto; padding: 0 20px 24px; color: var(--muted); font-size: 12px; }
+body[data-view="chat"] footer { display: none; }
+
+/* Tablet */
+@media (max-width: 1024px) {
+  .voice-main { grid-template-columns: minmax(0, 1fr); }
+  .tools-body { grid-template-columns: minmax(0, 1fr); }
+}
+/* Mobile */
+@media (max-width: 640px) {
+  .appbar { padding: 10px 14px; }
+  .brand-sub { display: none; }
+  .voice-main { padding: 14px 12px 92px; gap: 14px; }
+  .hero { padding: 20px 14px 16px; }
+  .hero h1 { font-size: 20px; }
+  .mic-wrap, #mic { width: 108px; height: 108px; }
+  .transcript-card #transcript { height: 260px; }
+  .launcher { right: 14px; bottom: 14px; padding: 10px; }
+  .launcher .lc-text { display: none; }
+  .appbar-right .pill { display: none; }
+  .hide-sm { display: none; }
+  .linkbtn { padding: 6px 10px; font-size: 12px; }
+  #viewChat { border: 0; }
+  .chat-head { padding: 8px 12px; gap: 8px; }
+  .chat-head #btnEndChat { order: 2; padding: 6px 10px; font-size: 13px; }
+  .segmented { order: 3; width: 100%; }
+  .segmented button { flex: 1; }
+  .composer .row.discreet-only { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .composer .row.discreet-only > * { flex: none; }
+  .composer .row.discreet-only .muted { display: none; }
+  .msg { max-width: 88%; }
+  .card { padding: 14px; }
+}
+[hidden] { display: none !important; }
+</style>
+</head>
+<body data-view="voice">
+<header class="appbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6l7-3z"/><path d="M12 8v5M12 16h.01"/></svg>
+    </div>
+    <div>
+      <div class="brand-name">Raksha AI</div>
+    </div>
+  </div>
+  <div class="appbar-right">
+    <span class="pill" id="connStatus" role="status" style="display:none"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></span>
+    <span class="pill" style="display:none"><span class="dot" id="sessionDot"></span><span id="incIdBadge">No active session</span></span>
+    <label style="display:none"><span class="sr-only">Language</span>
+      <select id="lang" aria-label="Language">
+        <option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="kn-IN">ಕನ್ನಡ</option>
+      </select>
+    </label>
+    <button type="button" class="primary" id="btnInstall" hidden style="display:none">Install app</button>
+    <button type="button" id="btnAccount" aria-label="Account" style="display:none">Sign in</button>
+    <a class="linkbtn" href="/raksha/responder" target="_blank" rel="noopener">Responder Dashboard ↗</a>
+  </div>
+</header>
+<div id="offlineBanner" role="status" hidden>You are offline. Raksha cannot reach its server until you reconnect.</div>
+
+<!-- ================= VOICE HOME ================= -->
+<div class="view" id="viewVoice">
+  <main class="voice-main">
+    <div class="stack">
+      <section class="card hero" aria-labelledby="heroTitle">
+        <h1 id="heroTitle">How can Raksha help?</h1>
+        <p class="lead">Speak in English, हिन्दी or ಕನ್ನಡ. Raksha asks short questions and structures your report for a simulated responder.</p>
+        <div class="mic-wrap" id="micWrap">
+          <button id="mic" type="button" aria-pressed="false" aria-label="Start voice session" title="Browser speech recognition">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/></svg>
+          </button>
+        </div>
+        <div id="micLabel">Tap to start a voice session</div>
+        <div id="voiceState" role="status" aria-live="polite" data-state="idle">Tap the microphone to start</div>
+        <div id="interim" aria-live="polite"></div>
+        <div class="row voice-actions" id="replyControls" hidden>
+          <button type="button" class="primary" id="btnPlayReply" hidden>Play reply</button>
+          <button type="button" id="btnRetryAudio" hidden>Retry audio</button>
+        </div>
+        <div class="status-line">
+          <span class="pill" id="sttStatus">Speech input: checking…</span>
+          <span class="pill" id="voiceProvider" role="status" aria-live="polite">Voice: checking…</span>
+        </div>
+        <div class="row voice-actions" id="voiceControlsRow">
+          <button class="primary" id="btnStart" type="button">Start new session</button>
+          <button id="micWav" type="button" disabled title="Record and transcribe with Gnani Prisma">Record for Gnani Prisma</button>
+          <button id="btnSilence" type="button" disabled title="Caller says nothing">Silence</button>
+          <button id="btnEnd" type="button" disabled>End conversation</button>
+        </div>
+        <p id="staleWarn" class="human" hidden></p>
+      </section>
+
+      <section class="card" id="endSummary" hidden aria-live="polite">
+        <h2><span>Conversation ended</span><span class="chip" id="endStatus"></span></h2>
+        <ul class="summary-list" id="endSummaryList"></ul>
+        <p class="muted" id="endNotice" style="margin:10px 0 0"></p>
+      </section>
+
+      <section class="card transcript-card">
+        <h2><span>Live conversation</span><span class="chip" id="reviewBadge">ai_triaged</span></h2>
+        <div id="voiceTranscriptSlot">
+          <div id="transcript" aria-live="polite" data-empty="No conversation yet. Start a session to begin."></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <h2>Incident summary</h2>
+        <div class="grid2">
+          <div class="stat"><div class="k">Situation</div><div class="v" id="situation">–</div></div>
+          <div class="stat"><div class="k">Severity</div><div class="v" id="risk">–</div></div>
+          <div class="stat"><div class="k">Language</div><div class="v" id="language">–</div></div>
+          <div class="stat"><div class="k">Confidence</div><div class="v" id="classConf">–</div></div>
+          <div class="stat"><div class="k">Caller tone</div><div class="v" id="tone">–</div></div>
+          <div class="stat"><div class="k">Mode</div><div class="v" id="modeStat">voice</div></div>
+        </div>
+        <p id="human" class="human" hidden>⚠️ Needs human dispatcher — Human takeover recommended</p>
+        <div id="firstAidBanner" class="dup-alert" hidden></div>
+        <div id="dupAlert" class="dup-alert" hidden></div>
+      </section>
+
+      <section class="card">
+        <h2>Simulated department routing</h2>
+        <div id="services"><p class="muted">None routed yet</p></div>
+        <p class="muted" style="margin:8px 0 0;font-size:12px">Simulated only: not connected to real emergency services.</p>
+      </section>
+
+      <div id="voiceLocSlot">
+      <section class="card" id="locCard" aria-labelledby="locTitle">
+        <h2 id="locTitle"><span>Your location</span><span class="chip" id="locBadge">Not shared</span></h2>
+        <p class="loc-summary" id="locSummary">Not shared yet. Sharing it helps a responder find you.</p>
+        <div class="row" id="locActions">
+          <button type="button" id="btnShareLoc">Share my location</button>
+          <button type="button" class="ghost" id="btnEnterLoc">Type address or landmark</button>
+        </div>
+        <div class="loc-panel" id="locExplain" hidden>
+          <p><strong>Before you share:</strong> your browser will ask for permission. Raksha reads your position once (no background tracking), shows it to you to confirm, and keeps it only in this session's memory. Looking up nearby facilities sends it to OpenStreetMap and OSRM.</p>
+          <div class="row"><button type="button" class="primary" id="btnLocAllow">Continue</button><button type="button" class="ghost" id="btnLocCancel">Not now</button></div>
+        </div>
+        <div class="loc-panel" id="locResult" hidden>
+          <p id="locResultText"></p>
+          <div class="row"><button type="button" class="primary" id="btnLocConfirm">Use this location</button><button type="button" class="ghost" id="btnLocReject">Type it instead</button></div>
+        </div>
+        <form class="loc-panel" id="locManualForm" hidden>
+          <div class="row"><input type="text" id="locManualInput" maxlength="200" placeholder="Address, area or nearby landmark" aria-label="Address, area or nearby landmark"><button type="submit" class="primary">Use this</button></div>
+        </form>
+      </section>
+      </div>
+
+      <section class="card">
+        <h2>Emergency information</h2>
+        <ul class="info-list">
+          <li><strong>Simulated prototype.</strong> Raksha never calls emergency services and sends no one; every department status is simulated.</li>
+          <li><strong>Can't speak openly?</strong> Use <a href="#chat" id="openDiscreetLink">Discreet chat</a> for silent, short replies.</li>
+          <li><strong>Privacy.</strong> Audio and location are used only during the live session.</li>
+          <li><strong>No account needed.</strong> Voice, chat and discreet mode work without signing in.</li>
+          <li id="iosInstallHint" hidden><strong>Install on iPhone:</strong> tap Share, then Add to Home Screen.</li>
+        </ul>
+      </section>
+    </aside>
+
+    <details class="tools" id="toolsPanel" style="grid-column: 1 / -1">
+      <summary>Incident details &amp; tools</summary>
+      <div class="tools-body">
+        <section class="card">
+          <h2>Session controls &amp; settings</h2>
+          <div class="row">
+            <button id="btnDrop" type="button" disabled>Simulate drop</button>
+            <button id="btnHuman" type="button" class="danger" disabled>Human takes over</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" id="demoLoc"> Demo location (Mysuru)</label>
+            <label><input type="checkbox" id="denyGps"> Deny GPS</label>
+            <label id="ttsWrap"><input type="checkbox" id="tts" checked> Speak replies</label>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" id="whisper"> Whispering</label>
+            <label>STT confidence <input type="range" id="conf" min="0" max="1" step="0.05" value="1"> <span id="confVal">1.00</span></label>
+          </div>
+          <div class="row keypad" aria-label="Silent keypad (simulated)">
+            <button class="k1" data-k="1" type="button" disabled>1 · Police (Sim)</button>
+            <button class="k2" data-k="2" type="button" disabled>2 · Ambulance (Sim)</button>
+            <button class="k3" data-k="3" type="button" disabled>3 · Fire (Sim)</button>
+          </div>
+          <p class="muted" id="engineNote"></p>
+        </section>
+
+        <section class="card">
+          <h2>Location</h2>
+          <div class="row">
+            <button type="button" id="btnUseCurrentLoc" title="Request browser Geolocation permission for your real current location">Use my current location</button>
+            <button type="button" id="btnRefreshLoc" disabled title="Re-acquire current location">Refresh location</button>
+            <button type="button" id="btnRefreshFacilities" disabled title="Query OpenStreetMap Overpass & OSRM for real nearby facilities">Refresh nearby facilities (OSM)</button>
+            <label>Radius <select id="facilityRadius"><option value="5">5 km</option><option value="10" selected>10 km</option><option value="15">15 km</option><option value="25">25 km</option></select></label>
+          </div>
+          <div class="row" id="manualLocRow">
+            <input type="text" id="manualLocInput" placeholder="Manual location (if GPS denied): landmark, area, or road…">
+            <button type="button" id="btnManualLoc" disabled>Set manual location</button>
+          </div>
+          <p class="muted" id="locPrivacyNote" style="margin:2px 0 0;font-size:12px">
+            🔒 <strong>Location privacy:</strong> Browser GPS is requested only after explicit permission. Precise coordinates are held in active session memory only (never stored in SQLite, logs, analytics, exports, or GitHub). <em>Refresh nearby facilities</em> and <em>Use my current location</em> send coordinates to OpenStreetMap (Overpass API) and OSRM public routing servers to calculate real-world distances and road routes. Map tiles reveal the approximate area shown to the tile server. Routes are informational only: no facility is contacted.
+          </p>
+        </section>
+
+        <section class="card wide">
+          <h2><span>Location &amp; map (caller, real facilities, simulated stations)</span><span id="locModeBadge" class="chip">unknown</span></h2>
+          <div class="grid2">
+            <div class="stat"><div class="k">Location mode</div><div class="v" id="locSource">–</div></div>
+            <div class="stat"><div class="k">GPS accuracy / conf.</div><div class="v" id="locConf">–</div></div>
+            <div class="stat"><div class="k">Nearest verified real police (OSM)</div><div class="v" id="locRealPolice">Not queried yet</div></div>
+            <div class="stat"><div class="k">Simulated demo station (prototype only)</div><div class="v" id="locStation">–</div></div>
+          </div>
+          <p id="locDisplay" class="muted" style="margin:8px 0"></p>
+          <div id="destPanel"></div>
+          <div class="route-controls">
+            <label for="routeDest" class="muted">Route to any verified real facility:</label>
+            <select id="routeDest" disabled><option value="">No verified facilities yet</option></select>
+            <button id="btnRoute" type="button" disabled>Show road route</button>
+          </div>
+          <div id="routeSummary"></div>
+          <div id="map"></div>
+        </section>
+
+        <section class="card wide">
+          <h2><span>Real-world nearby facilities (OpenStreetMap + OSRM)</span><span id="osmMetaBadge" class="chip">Not queried yet</span></h2>
+          <p class="muted" style="margin:0 0 8px;font-size:12px">
+            ⚠️ <strong>Unverified directory:</strong> Facility listings come from OpenStreetMap public data. Operating status, emergency capacity and availability are <strong>UNVERIFIED</strong>. No facility is contacted. Straight-line (Haversine) and road (OSRM) distances are shown separately.
+          </p>
+          <div id="realFacilitiesBox"><p class="muted">Use "Use my current location" or "Refresh nearby facilities (OSM)" during a session to find real nearby hospitals/clinics, police stations and fire stations.</p></div>
+        </section>
+
+        <section class="card">
+          <h2>Structured evidence &amp; unknown fields (never invented)</h2>
+          <div class="grid2">
+            <div class="stat"><div class="k">Reported injuries</div><div class="v" id="injuries">None reported</div></div>
+            <div class="stat"><div class="k">Reported threats</div><div class="v" id="threats">None reported</div></div>
+            <div class="stat"><div class="k">Unknown fields</div><div class="v" id="unknownFields">–</div></div>
+            <div class="stat"><div class="k">Uncertainty reasons</div><div class="v" id="uncertainty">None</div></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Priority reassessment &amp; timeline</h2>
+          <div id="priorityChanges" class="muted">No priority changes yet.</div>
+          <details style="margin-top:8px"><summary class="muted">Incident timeline (<span id="timelineCount">0</span> events)</summary>
+            <ul id="timelineList" class="list-sm"></ul>
+          </details>
+        </section>
+
+        <section class="card">
+          <h2>
+            <span>Handover summary &amp; export</span>
+            <span>
+              <button id="btnExportMd" type="button" disabled style="padding:4px 10px;font-size:12px">Export .MD</button>
+              <button id="btnExportJson" type="button" disabled style="padding:4px 10px;font-size:12px">Export .JSON</button>
+            </span>
+          </h2>
+          <p id="summary" class="muted">Appears once a service is connected.</p>
+          <div class="chips" id="flags" style="margin-top:6px"></div>
+        </section>
+
+        <section class="card">
+          <h2>Demo scenarios</h2>
+          <div class="row" id="demos"></div>
+          <details><summary class="muted">Turn &amp; structured incident JSON</summary><pre id="json"></pre></details>
+        </section>
+      </div>
+    </details>
+  </main>
+</div>
+
+<!-- ================= CHAT ================= -->
+<div class="view" id="viewChat" hidden>
+  <div class="chat-head">
+    <button type="button" class="ghost" id="btnBackVoice" aria-label="Back to voice mode">← Voice</button>
+    <div class="chat-title">
+      <strong>Raksha Chat</strong>
+      <span id="chatSubtitle">Standard text · emergency assistant</span>
+    </div>
+    <div class="segmented" role="tablist" aria-label="Chat mode">
+      <button type="button" role="tab" id="tabText" aria-selected="true">Standard</button>
+      <button type="button" role="tab" id="tabDiscreet" aria-selected="false" hidden style="display:none">Discreet</button>
+      <button type="button" role="tab" id="btnQuickTriageToggle" aria-selected="false">Quick Triage</button>
+    </div>
+    <button type="button" class="ghost" id="btnEndChat" disabled>End session</button>
+  </div>
+  <div id="disguiseOverlay" hidden style="position:fixed;inset:0;z-index:9999;background:#f8fafc;color:#1e293b;padding:24px;font-family:system-ui,-apple-system,sans-serif;overflow:auto">
+    <div id="disguiseScreenNotes" class="disguise-screen" hidden style="max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:10px">
+        <strong style="font-size:1.1rem;color:#334155">Daily Notes</strong>
+        <button type="button" class="disguise-return-btn" style="background:transparent;border:1px solid #cbd5e1;color:#475569;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:0.85rem">Return</button>
+      </div>
+      <div style="padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:10px">
+        <div style="font-weight:600;margin-bottom:8px">Checklist</div>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;color:#475569"><input type="checkbox"> Review weekly schedule</label>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;color:#475569"><input type="checkbox"> Pick up groceries after work</label>
+        <label style="display:flex;align-items:center;gap:8px;color:#475569"><input type="checkbox"> Reply to pending messages</label>
+      </div>
+      <textarea aria-label="Scratchpad" rows="6" placeholder="Write a quick note..." style="width:100%;padding:12px;border:1px solid #e2e8f0;border-radius:10px;font-family:inherit;font-size:0.95rem;resize:vertical"></textarea>
+    </div>
+
+    <div id="disguiseScreenWeather" class="disguise-screen" hidden style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:10px">
+        <strong style="font-size:1.1rem;color:#334155">Weather Overview</strong>
+        <button type="button" class="disguise-return-btn" style="background:transparent;border:1px solid #cbd5e1;color:#475569;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:0.85rem">Return</button>
+      </div>
+      <div style="padding:18px;background:#fff;border:1px solid #e2e8f0;border-radius:12px">
+        <div style="font-size:0.8rem;color:#64748b;margin-bottom:6px">Sample preview (static, not live weather)</div>
+        <div style="font-size:2rem;font-weight:700;color:#0f172a">24°C · Partly Cloudy</div>
+        <div style="color:#475569;margin-top:4px">High 27°C · Low 18°C · Light breeze</div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+        <div style="padding:12px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;text-align:center"><div style="font-weight:600">Morning</div><div style="color:#475569">21°C</div></div>
+        <div style="padding:12px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;text-align:center"><div style="font-weight:600">Afternoon</div><div style="color:#475569">27°C</div></div>
+        <div style="padding:12px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;text-align:center"><div style="font-weight:600">Evening</div><div style="color:#475569">20°C</div></div>
+      </div>
+    </div>
+
+    <div id="disguiseScreenCalculator" class="disguise-screen" hidden style="max-width:340px;margin:0 auto;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:10px">
+        <strong style="font-size:1.1rem;color:#334155">Calculator</strong>
+        <button type="button" class="disguise-return-btn" style="background:transparent;border:1px solid #cbd5e1;color:#475569;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:0.85rem">Return</button>
+      </div>
+      <input id="calcDisplay" type="text" readonly value="0" aria-label="Calculator display" style="width:100%;padding:14px;font-size:1.5rem;text-align:right;background:#fff;border:1px solid #cbd5e1;border-radius:10px;color:#0f172a;font-family:monospace">
+      <div id="calcGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+        <button type="button" data-calc="C" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#e2e8f0;color:#0f172a;cursor:pointer;font-weight:700">C</button>
+        <button type="button" data-calc="DEL" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#e2e8f0;color:#0f172a;cursor:pointer;font-weight:700">DEL</button>
+        <button type="button" data-calc="/" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#cbd5e1;color:#0f172a;cursor:pointer;font-weight:700">/</button>
+        <button type="button" data-calc="*" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#cbd5e1;color:#0f172a;cursor:pointer;font-weight:700">*</button>
+        <button type="button" data-calc="7" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">7</button>
+        <button type="button" data-calc="8" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">8</button>
+        <button type="button" data-calc="9" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">9</button>
+        <button type="button" data-calc="-" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#cbd5e1;color:#0f172a;cursor:pointer;font-weight:700">-</button>
+        <button type="button" data-calc="4" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">4</button>
+        <button type="button" data-calc="5" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">5</button>
+        <button type="button" data-calc="6" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">6</button>
+        <button type="button" data-calc="+" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#cbd5e1;color:#0f172a;cursor:pointer;font-weight:700">+</button>
+        <button type="button" data-calc="1" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">1</button>
+        <button type="button" data-calc="2" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">2</button>
+        <button type="button" data-calc="3" style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">3</button>
+        <button type="button" data-calc="=" style="grid-row:span 2;padding:12px;border-radius:8px;border:1px solid #64748b;background:#94a3b8;color:#0f172a;cursor:pointer;font-weight:700">=</button>
+        <button type="button" data-calc="0" style="grid-column:span 2;padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">0</button>
+        <button type="button" data-calc="." style="padding:12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;font-weight:700">.</button>
+      </div>
+    </div>
+  </div>
+  <div class="chat-body">
+    <div id="quickDisguiseSection" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid var(--line,#cbd5e1);border-radius:10px;background:rgba(148,163,184,0.08);margin-bottom:8px;font-size:0.85rem">
+      <div>
+        <strong>Quick Disguise</strong>
+        <span style="color:var(--muted,#64748b);margin-left:6px">Switch to a neutral screen quickly. Your Raksha conversation and active session will remain available when you return.</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="ghost disguise-opt-btn" id="btnDisguiseNotes" data-disguise="notes" style="min-height:32px;padding:4px 10px;font-size:0.82rem">Notes</button>
+        <button type="button" class="ghost disguise-opt-btn" id="btnDisguiseWeather" data-disguise="weather" style="min-height:32px;padding:4px 10px;font-size:0.82rem">Weather</button>
+        <button type="button" class="ghost disguise-opt-btn" id="btnDisguiseCalculator" data-disguise="calculator" style="min-height:32px;padding:4px 10px;font-size:0.82rem">Calculator</button>
+      </div>
+    </div>
+    <div id="quickTriagePanel" hidden style="padding:14px;border:2px solid #334155;border-radius:12px;background:#0f172a;color:#f8fafc;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <strong style="font-size:1.05rem">Zero-Typing Quick Triage</strong>
+        <button type="button" class="ghost" id="btnQuickTriageClose" style="min-height:40px;padding:6px 12px">Back to Chat</button>
+      </div>
+      <div id="qtCategoryStep" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
+        <button type="button" id="qtCatMedical" class="qt-cat-btn" data-cat="medical" data-text="I have a medical emergency" style="min-height:64px;font-size:1.05rem;font-weight:700;background:#1d4ed8;color:#fff;border:2px solid #93c5fd;border-radius:10px;cursor:pointer">Medical</button>
+        <button type="button" id="qtCatDanger" class="qt-cat-btn" data-cat="danger" data-text="I am in danger from an intruder" style="min-height:64px;font-size:1.05rem;font-weight:700;background:#b91c1c;color:#fff;border:2px solid #fca5a5;border-radius:10px;cursor:pointer">Danger / Intruder</button>
+        <button type="button" id="qtCatFire" class="qt-cat-btn" data-cat="fire" data-text="There is a fire emergency" style="min-height:64px;font-size:1.05rem;font-weight:700;background:#c2410c;color:#fff;border:2px solid #fdba74;border-radius:10px;cursor:pointer">Fire</button>
+      </div>
+      <div id="qtFollowupStep" hidden style="margin-top:12px">
+        <div id="qtFollowupQuestion" style="font-size:1rem;font-weight:600;margin-bottom:8px"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button type="button" id="qtAnsYes" style="min-height:48px;min-width:96px;font-weight:700;background:#0f766e;color:#fff;border:2px solid #5eead4;border-radius:8px;cursor:pointer">Yes</button>
+          <button type="button" id="qtAnsNo" style="min-height:48px;min-width:96px;font-weight:700;background:#334155;color:#fff;border:2px solid #94a3b8;border-radius:8px;cursor:pointer">No</button>
+          <button type="button" id="qtAnsSkip" style="min-height:48px;min-width:110px;background:#1e293b;color:#e2e8f0;border:1px solid #64748b;border-radius:8px;cursor:pointer">Skip Question</button>
+          <button type="button" id="qtQuickHelp" style="min-height:48px;padding:0 14px;font-weight:700;background:#7c2d12;color:#fff;border:2px solid #fdba74;border-radius:8px;cursor:pointer">Request Help Quickly</button>
+        </div>
+      </div>
+      <div id="qtGuidedFlow" style="margin-top:10px;padding-top:10px;border-top:1px solid #334155">
+        <div id="qtSvcSelectStep" hidden style="display:none;flex-wrap:wrap;gap:8px;align-items:center">
+          <span style="font-size:0.85rem;color:#cbd5e1;margin-right:4px">Request service:</span>
+          <button type="button" id="qtSvcPolice" class="qt-svc-btn" data-svc="police" data-ext="1" style="min-height:40px;padding:6px 14px;font-weight:700;background:#1d4ed8;color:#fff;border:1px solid #93c5fd;border-radius:8px;cursor:pointer">Police</button>
+          <button type="button" id="qtSvcAmbulance" class="qt-svc-btn" data-svc="ambulance" data-ext="2" style="min-height:40px;padding:6px 14px;font-weight:700;background:#b91c1c;color:#fff;border:1px solid #fca5a5;border-radius:8px;cursor:pointer">Ambulance</button>
+          <button type="button" id="qtSvcFire" class="qt-svc-btn" data-svc="fire" data-ext="3" style="min-height:40px;padding:6px 14px;font-weight:700;background:#c2410c;color:#fff;border:1px solid #fdba74;border-radius:8px;cursor:pointer">Fire</button>
+          <button type="button" id="qtSvcMultiConfirm" style="display:none;min-height:40px;padding:6px 14px;font-weight:700;background:#0f766e;color:#fff;border:1px solid #5eead4;border-radius:8px;cursor:pointer">Confirm Selected</button>
+        </div>
+        <div id="qtSvcConfirmStep" hidden style="margin-top:8px">
+          <div id="qtSvcConfirmText" style="font-weight:600;margin-bottom:8px"></div>
+          <div style="display:flex;gap:8px">
+            <button type="button" id="qtSvcYes" style="min-height:40px;min-width:80px;font-weight:700;background:#0f766e;color:#fff;border:1px solid #5eead4;border-radius:8px;cursor:pointer">YES</button>
+            <button type="button" id="qtSvcNo" style="min-height:40px;min-width:80px;font-weight:700;background:#334155;color:#fff;border:1px solid #94a3b8;border-radius:8px;cursor:pointer">NO</button>
+          </div>
+        </div>
+        <div id="qtLocPermStep" hidden style="margin-top:8px">
+          <div style="font-weight:600;margin-bottom:8px">May Raksha access your current location to include it with your assistance request?</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button type="button" id="qtLocAllow" style="min-height:40px;padding:6px 14px;font-weight:700;background:#0369a1;color:#fff;border:1px solid #7dd3fc;border-radius:8px;cursor:pointer">ALLOW LOCATION</button>
+            <button type="button" id="qtLocManualBtn" style="min-height:40px;padding:6px 14px;font-weight:600;background:#1e293b;color:#e2e8f0;border:1px solid #64748b;border-radius:8px;cursor:pointer">ENTER LOCATION MANUALLY</button>
+          </div>
+        </div>
+        <div id="qtLocManualStep" hidden style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <input type="text" id="qtLocManualInput" placeholder="Enter address or landmark..." style="flex:1;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid #64748b;background:#1e293b;color:#f8fafc">
+          <button type="button" id="qtLocManualSave" style="min-height:40px;padding:6px 14px;font-weight:700;background:#0f766e;color:#fff;border:1px solid #5eead4;border-radius:8px;cursor:pointer">Save Location</button>
+        </div>
+      </div>
+    </div>
+    <div id="chatLocSlot" hidden></div>
+    <div id="chatTranscriptSlot" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+    <div id="typing" aria-live="polite"><span class="typing-dots"><i></i><i></i><i></i></span> Raksha is responding…</div>
+  </div>
+  <div class="composer">
+    <div class="row discreet-only" id="discreetQuickRow" hidden>
+      <span class="muted">Quick silent replies:</span>
+      <button type="button" class="qreply" data-t="yes" disabled>Yes / हाँ / ಹೌದು</button>
+      <button type="button" class="qreply" data-t="no" disabled>No / नहीं / ಇಲ್ಲ</button>
+      <button type="button" class="qreply" data-t="someone is following me" disabled>Following me</button>
+      <button type="button" class="qreply" data-t="I am hiding, cannot speak" disabled>Hiding / Can't speak</button>
+      <button type="button" class="qreply" data-t="I reached a safe place with people" disabled>Reached safe place</button>
+    </div>
+    <div class="row keypad discreet-only" aria-label="Silent service selection">
+      <button class="k1" data-k="1" type="button" disabled>1 · Police</button>
+      <button class="k2" data-k="2" type="button" disabled>2 · Ambulance</button>
+      <button class="k3" data-k="3" type="button" disabled>3 · Fire</button>
+    </div>
+    <div class="row discreet-only" id="discreetActionRow" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" class="qreply" data-t="Yes">YES</button>
+      <button type="button" class="qreply" data-t="No">NO</button>
+      <button type="button" class="qreply" id="btnDiscreetShareLoc" onclick="if(typeof readGps==='function')readGps(false);">ALLOW LOCATION</button>
+    </div>
+    <form class="row" id="chatForm" autocomplete="off">
+      <label for="say" class="sr-only">Message</label>
+      <input type="text" id="say" placeholder="Type message in English, हिन्दी, ಕನ್ನಡ, or Romanized…">
+      <button id="btnSend" class="primary" type="submit">Send</button>
+    </form>
+    <p class="chat-note">Raksha cannot contact emergency services directly. For immediate real-world emergency assistance in India, call 112.</p>
+  </div>
+</div>
+
+<!-- ================= ACCOUNT (optional) ================= -->
+<div class="view" id="viewAccount" hidden>
+  <div class="acct-head">
+    <button type="button" class="ghost" id="btnAcctBack" aria-label="Back">← Back</button>
+    <h1>Account</h1>
+  </div>
+
+  <section class="card" id="acctGuest">
+    <h2>Register (optional)</h2>
+    <p class="muted" style="margin:0 0 12px">You do not need an account to get help. Registering lets Raksha remember your name and a verified mobile number.</p>
+    <p class="notice-box" id="smsNote" hidden>SMS verification is not available on this server yet, so registration cannot be completed. You can keep using Raksha as a guest.</p>
+    <form id="signinForm" novalidate>
+      <div class="field"><label for="regName">Full name</label><input type="text" id="regName" autocomplete="name" maxlength="60" required></div>
+      <div class="field"><label for="regPhone">Mobile number</label>
+        <div class="phone-row"><span class="phone-prefix" aria-hidden="true">+91</span><input type="tel" id="regPhone" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number" required></div>
+      </div>
+      <label style="margin-bottom:12px"><input type="checkbox" id="regConsent"> I have read and agree to the privacy notice below.</label>
+      <div class="row"><button type="submit" class="primary" id="btnSendCode">Send verification code</button><button type="button" class="ghost" id="btnGuest">Continue as guest</button></div>
+    </form>
+  </section>
+
+  <section class="card" id="acctOtp" hidden>
+    <h2>Verify your number</h2>
+    <p class="muted" style="margin:0 0 12px">Enter the 6-digit code sent to <strong id="otpPhone"></strong>.</p>
+    <form id="otpForm" novalidate>
+      <div class="field"><label for="otpCode">Verification code</label><input type="text" id="otpCode" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>
+      <div class="row"><button type="submit" class="primary">Verify</button><button type="button" id="btnResend" disabled>Resend code</button><button type="button" class="ghost" id="btnOtpBack">Change number</button></div>
+    </form>
+  </section>
+
+  <section class="card" id="acctProfile" hidden>
+    <h2>Your profile <span class="chip" id="profStatus">Verified</span></h2>
+    <dl class="kv"><dt>Mobile number</dt><dd id="profPhone"></dd><dt>Account status</dt><dd>Verified by OTP</dd></dl>
+    <div class="field"><label for="profName">Full name</label><input type="text" id="profName" autocomplete="name" maxlength="60"></div>
+    <div class="row"><button type="button" class="primary" id="btnSaveProfile">Save</button><button type="button" id="btnChangePhone">Change mobile number</button></div>
+    <form id="changePhoneForm" hidden novalidate>
+      <div class="field"><label for="newPhone">New mobile number</label>
+        <div class="phone-row"><span class="phone-prefix" aria-hidden="true">+91</span><input type="tel" id="newPhone" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number"></div>
+      </div>
+      <div class="row"><button type="submit" class="primary">Send code to new number</button></div>
+    </form>
+    <div class="row" style="margin-top:14px"><button type="button" id="btnLogout">Log out</button><button type="button" class="danger" id="btnDeleteAccount">Delete account</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Location preference</h2>
+    <div class="field"><label for="locPref">When Raksha needs your location</label>
+      <select id="locPref"><option value="ask">Explain and ask me each time</option><option value="manual_only">Never use GPS; I will type my location</option></select>
+    </div>
+    <p class="muted" style="margin:0">Raksha never tracks you in the background. Guests' preference is kept on this device only.</p>
+  </section>
+
+  <p class="acct-msg" id="acctMsg" role="status" aria-live="polite"></p>
+
+  <details class="privacy" open>
+    <summary>Privacy notice</summary>
+    <p>Raksha is a simulated prototype. It is not connected to emergency services.</p>
+    <p><strong>Guests:</strong> no personal details are collected. Conversation, audio and location are held only in the server's memory for the live session.</p>
+    <p><strong>Registered users:</strong> we keep your full name, a one-way keyed hash of your mobile number and its last four digits, and your location preference. Verification codes are stored only as hashes and expire after five minutes. Sign-in sessions last up to 30 days.</p>
+    <p>You can change your details, log out or delete your account at any time; deletion removes your account data from the server immediately.</p>
+  </details>
+</div>
+
+<button type="button" class="launcher" id="chatLauncher" aria-label="Open Raksha chat">
+  <span class="lc-icon" aria-hidden="true">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+  </span>
+  <span class="lc-text"><span class="lc-title">Chat with Raksha</span><br><span class="lc-sub">Text or discreet mode</span></span>
+</button>
+
+<footer>Privacy: location and audio are used only during the live call. Nothing is stored or logged after it ends (a dropped call keeps a rounded last location for 30 minutes so a dispatcher can call back). First-aid lines are scripted drafts pending official protocol review.</footer>
+
+<script>
+(() => {
+  const BASE = "/raksha";
+  const DEMO_GPS = { lat: 12.3071, lng: 76.6540, accuracy: 18, is_demo: true };
+  const $ = (id) => document.getElementById(id);
+  const LANG_TTS = { en: "en-IN", hi: "hi-IN", kn: "kn-IN" };
+  let callId = null, rec = null, lastOut = null, cfg = null;
+  let currentMode = "voice";
+  let lastChatMode = "text";
+  let activeAudio = null;
+
+  // Shows the offline banner when the server cannot be reached (navigator.onLine alone misses
+  // "connected but no internet"), and hides it again after the next successful request.
+  async function netFetch(url, opts) {
+    try {
+      const r = await fetch(url, opts);
+      document.getElementById("offlineBanner").hidden = true;
+      return r;
+    } catch (e) {
+      document.getElementById("offlineBanner").hidden = false;
+      throw e;
+    }
+  }
+
+  async function api(path, body) {
+    const r = await netFetch(BASE + path, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) throw new Error(r.status + " " + (await r.text()));
+    return r.json();
+  }
+
+  // Two views share one page, so the session, transcript and incident state survive navigation.
+  function showView(view) {
+    $("viewVoice").hidden = (view !== "voice");
+    $("viewChat").hidden = (view !== "chat");
+    $("viewAccount").hidden = (view !== "account");
+    document.body.dataset.view = view;
+    if (view === "account") return;
+    $(view === "voice" ? "voiceTranscriptSlot" : "chatTranscriptSlot").appendChild($("transcript"));
+    $(view === "voice" ? "voiceLocSlot" : "chatLocSlot").appendChild($("locCard"));
+    $("transcript").scrollTop = $("transcript").scrollHeight;
+  }
+
+  function setModeUI(mode) {
+    currentMode = mode;
+    if (mode !== "voice") lastChatMode = mode;
+    $("tabText").setAttribute("aria-selected", String(mode === "text"));
+    $("tabDiscreet").setAttribute("aria-selected", String(mode === "discreet"));
+    $("chatSubtitle").textContent = mode === "discreet" ? "Discreet · silent, button-guided" : "Standard text · emergency assistant";
+    document.body.classList.toggle("discreet-mode", mode === "discreet");
+    $("discreetQuickRow").hidden = (mode !== "discreet");
+    if ($("chatForm")) $("chatForm").hidden = (mode === "discreet");
+    if (mode === "text" || mode === "discreet") {
+      $("tts").checked = false;
+      if (speechSynthesis) speechSynthesis.cancel();
+      if (activeAudio) { try { activeAudio.pause(); } catch (e) {} }
+      if (rec) rec.stop();
+    } else {
+      $("tts").checked = true;
+    }
+    $("modeStat").textContent = mode;
+    showView(mode === "voice" ? "voice" : "chat");
+    const hash = mode === "voice" ? "" : "#chat";
+    if (location.hash !== hash) history.pushState(null, "", location.pathname + hash);
+    if (mode !== "voice") setTimeout(() => $("say").focus(), 0);
+  }
+
+  window.addEventListener("popstate", () => {
+    if (location.hash === "#account") { showView("account"); return; }
+    const want = location.hash === "#chat" ? lastChatMode : "voice";
+    if (want !== currentMode || document.body.dataset.view === "account") setModeUI(want);
+  });
+  $("chatLauncher").onclick = () => setModeUI(lastChatMode);
+  $("btnBackVoice").onclick = () => setModeUI("voice");
+  $("tabText").onclick = () => setModeUI("text");
+  $("tabDiscreet").onclick = () => setModeUI("discreet");
+  $("openDiscreetLink").onclick = (e) => { e.preventDefault(); setModeUI("discreet"); };
+
+  function addMsg(kind, text) {
+    const d = document.createElement("div");
+    d.className = "msg " + kind;
+    d.textContent = text;
+    $("transcript").appendChild(d);
+    $("transcript").scrollTop = $("transcript").scrollHeight;
+  }
+
+  function setLive(on) {
+    ["btnEnd", "btnEndChat", "btnDrop", "btnHuman", "micWav", "btnSilence", "btnExportMd", "btnExportJson", "btnRefreshLoc", "btnRefreshFacilities", "btnManualLoc"].forEach((id) => {
+      if ($(id)) $(id).disabled = !on;
+    });
+    document.querySelectorAll(".keypad button, .qreply").forEach((b) => (b.disabled = !on));
+    $("sessionDot").className = "dot" + (on ? " live" : "");
+    if (!on) $("incIdBadge").textContent = "No active session";
+    updateMicUI();
+  }
+
+  const VOICE_STATES = {
+    idle: "Tap the microphone to start", ready: "Ready to listen", listening: "Listening…",
+    processing: "Processing speech…", generating: "Generating response…", speaking: "Speaking…",
+    error: "Error", ended: "Conversation ended",
+  };
+  function setVoiceState(state, detail) {
+    $("voiceState").dataset.state = state;
+    $("voiceState").textContent = VOICE_STATES[state] + (detail ? " — " + detail : "");
+  }
+  const prismaActive = () => !!(cfg && cfg.stt && cfg.stt.active_provider === "gnani-prisma");
+  let recCtx = null;  // active Prisma recording
+
+  function updateMicUI() {
+    const listening = !!rec || !!recCtx;
+    $("mic").classList.toggle("on", listening);
+    $("micWrap").classList.toggle("listening", listening);
+    $("mic").setAttribute("aria-pressed", String(listening));
+    const label = !callId ? "Tap to start a voice session" : (listening ? "Listening… tap to stop" : "Tap to speak");
+    $("micLabel").textContent = label;
+    $("mic").setAttribute("aria-label", label);
+  }
+
+  // Plays a Timbre reply. Autoplay blocks and playback errors are shown, never hidden.
+  let pendingAudioUrl = null, lastReply = null;
+  function showReplyControls(play, retry) {
+    $("replyControls").hidden = !(play || retry);
+    $("btnPlayReply").hidden = !play;
+    $("btnRetryAudio").hidden = !retry;
+  }
+  function playReply(url) {
+    setVoiceState("speaking");
+    showReplyControls(false, false);
+    return new Promise((resolve) => {
+      if (activeAudio) { try { activeAudio.pause(); } catch (e) {} }
+      const a = new Audio(url);
+      activeAudio = a;
+      a.onended = () => { activeAudio = null; setVoiceState("ready"); resolve(); };
+      a.onerror = () => { activeAudio = null; showReplyControls(false, true); setVoiceState("error", "the reply audio could not be played"); resolve(); };
+      a.play().catch((err) => {
+        if (err && err.name === "NotAllowedError") {
+          pendingAudioUrl = url; activeAudio = null;
+          showReplyControls(true, false);
+          setVoiceState("ready", "your browser blocked autoplay: tap Play reply");
+          resolve();
+        } else { a.onerror(); }
+      });
+    });
+  }
+
+  // Shows which engine voices replies. There is no browser-speech substitute for Gnani Timbre.
+  let lastVoiceLabel = "";
+  function setVoiceProvider(label, isFallback) {
+    const el = $("voiceProvider");
+    // Short label on screen (the engine actually in use); the full reason stays in the tooltip.
+    el.textContent = "Voice: " + label.split(" (")[0] + (isFallback ? " (text only)" : "");
+    el.title = "Voice: " + label;
+    el.style.color = isFallback ? "var(--warn-ink)" : "";
+    el.style.fontWeight = isFallback ? "700" : "";
+  }
+  function noteFallback(reason) {
+    // Timbre unavailable or failed: the reply stays on screen as text, with a retry.
+    const label = `Gnani Timbre unavailable (${reason})`;
+    setVoiceProvider(label, true);
+    if (label !== lastVoiceLabel) addMsg("sys", `Reply shown as text only. Gnani Timbre is unavailable: ${reason}`);
+    lastVoiceLabel = label;
+    showReplyControls(false, true);
+    setVoiceState("ready", "reply shown as text");
+  }
+
+  async function speak(text, lang, ttsMeta) {
+    if (!text || !$("tts").checked || currentMode !== "voice") return;
+    lastReply = { text, lang };
+    const timbreLabel = `Gnani Timbre ${(cfg && cfg.tts && cfg.tts.model) || "timbre-v2.5"} (voice ${(cfg && cfg.tts && cfg.tts.voice) || "Kavin"})`;
+    if (ttsMeta && ttsMeta.available && ttsMeta.audio_url) {
+      setVoiceProvider(timbreLabel, false); lastVoiceLabel = timbreLabel;
+      await playReply(ttsMeta.audio_url);
+      return;
+    }
+    let reason = (ttsMeta && ttsMeta.fallback_reason) || (cfg && cfg.tts && cfg.tts.fallback_reason) || "Gnani Timbre status unknown";
+    if (cfg && cfg.tts && cfg.tts.active_provider === "gnani-timbre") {
+      setVoiceState("generating", "preparing audio");
+      try {
+        const r = await fetch(BASE + "/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, language: LANG_TTS[lang] || "en-IN", voice: cfg.tts.voice || "Kavin" }),
+        });
+        if (r.ok) {
+          const blob = await r.blob();
+          setVoiceProvider(timbreLabel, false); lastVoiceLabel = timbreLabel;
+          await playReply(URL.createObjectURL(blob));
+          return;
+        }
+        let detail = "";
+        try { detail = (await r.json()).detail || ""; } catch (e) {}
+        reason = `Gnani Timbre request failed: HTTP ${r.status}${detail ? " — " + detail : ""}`;
+      } catch (e) {
+        reason = `Gnani Timbre request failed: ${e && e.name ? e.name : "network error"}`;
+      }
+    }
+    noteFallback(reason);
+  }
+  $("btnPlayReply").onclick = () => { if (pendingAudioUrl) { const u = pendingAudioUrl; pendingAudioUrl = null; playReply(u); } };
+  $("btnRetryAudio").onclick = () => { if (lastReply) { showReplyControls(false, false); speak(lastReply.text, lastReply.lang, null); } };
+
+  function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  function render(out) {
+    lastOut = out;
+    const inc = out.incident || {};
+    $("incIdBadge").textContent = out.incident_id ? `${out.incident_id} (${out.mode || currentMode})` : out.call_id;
+    $("reviewBadge").textContent = out.human_review_status || "ai_triaged";
+    $("situation").textContent = (inc.category ? inc.category + " · " : "") + out.situation.replaceAll("_", " ");
+    $("risk").textContent = out.risk_level;
+    $("risk").className = "v risk-" + out.risk_level;
+    $("tone").textContent = out.caller_tone;
+    $("language").textContent = `${out.detected_language} → reply ${out.reply_language}`;
+    $("classConf").textContent = out.classification_confidence !== undefined
+      ? `${Math.round(out.classification_confidence * 100)}% (${out.classification_source || "rules"})`
+      : "–";
+    $("modeStat").textContent = out.mode || currentMode;
+    $("human").hidden = !out.needs_human;
+    $("firstAidBanner").hidden = !out.first_aid_active;
+    if (out.first_aid_disclaimer) $("firstAidBanner").textContent = `⚠️ ${out.first_aid_disclaimer}`;
+
+    const dup = out.duplicate_flag || {};
+    if (dup.possible_duplicate) {
+      $("dupAlert").hidden = false;
+      $("dupAlert").textContent = `⚠️ ${dup.reason} — Flagged for human review (not auto-merged).`;
+    } else {
+      $("dupAlert").hidden = true;
+    }
+
+    const confirmedHtml = (out.services || []).map((s) => `<div class="svc"><div class="ext e${s.extension}">${s.extension}</div><div><strong>${esc(s.name)}</strong><br><span class="muted">Priority ${s.priority} · ${esc(s.service_state || "confirmed")} · ${esc(s.status)} (simulated — not connected to real emergency services)${s.new_this_turn ? " · new" : ""}</span></div></div>`);
+    const recHtml = (out.recommended_services || []).map((s) => `<div class="svc"><div class="ext e${s.extension}">${s.extension}</div><div><strong>${esc(s.name)}</strong><br><span class="muted">${esc(s.state || "recommended")} · not yet confirmed (simulated)</span></div></div>`);
+    const allSvcHtml = confirmedHtml.concat(recHtml);
+    $("services").innerHTML = allSvcHtml.length ? allSvcHtml.join("") : '<p class="muted">None yet</p>';
+
+    $("injuries").textContent = (inc.injuries && inc.injuries.length) ? inc.injuries.join(", ") : "None reported";
+    $("threats").textContent = (inc.threats && inc.threats.length) ? inc.threats.join(", ") : "None reported";
+    $("unknownFields").textContent = (out.unknown_fields && out.unknown_fields.length) ? out.unknown_fields.join(", ") : "None";
+    $("uncertainty").textContent = (out.uncertainty_reasons && out.uncertainty_reasons.length) ? out.uncertainty_reasons.join(", ") : "None";
+
+    const L = out.location || {};
+    $("locSource").textContent = (L.source || "unknown") + (L.for === "incident" ? " (incident)" : "");
+    $("locConf").textContent = L.confidence || "none";
+    const modeLabels = {
+      real_gps: "Real Browser GPS",
+      demo_location: "Demo Location (Mysuru)",
+      manual: "Manual Entry",
+      landmark: "Spoken Landmark",
+      area: "Approximate Area",
+      denied: "GPS Denied",
+      unknown: "Unknown"
+    };
+    $("locModeBadge").textContent = modeLabels[L.location_mode] || L.location_mode || "Unknown";
+    $("locModeBadge").style.color = L.location_mode === "real_gps" ? "var(--ok)" : (L.location_mode === "demo_location" ? "var(--warn)" : "var(--ink)");
+    if (L.nearest_real_police) {
+      const rp = L.nearest_real_police;
+      const rpDistM = rp.straight_line_m != null ? ` (${rp.straight_line_m} m)` : "";
+      const rpStatus = (L.facilities_stale || rp.potentially_outdated || L.real_facility_lookup_status === "potentially_outdated")
+        ? "potentially_outdated"
+        : (rp.lookup_status || L.real_facility_lookup_status || "verified_osm");
+      $("locRealPolice").textContent = `${rp.name} [${rp.subcategory || rp.category}] · ${rp.straight_line_km} km${rpDistM} · ${rp.data_source || L.real_facility_data_source || "OpenStreetMap"} · status: ${rpStatus}`;
+    } else if (L.real_facility_lookup_status === "error") {
+      $("locRealPolice").textContent = "Lookup error — no real police station verified (simulated station never substituted)";
+    } else if (L.real_facility_lookup_status === "verified_live" || L.real_facility_lookup_status === "potentially_outdated") {
+      $("locRealPolice").textContent = "None verified in OpenStreetMap within radius (simulated station never substituted)";
+    } else {
+      $("locRealPolice").textContent = "Not queried yet";
+    }
+    $("locStation").textContent = L.nearest_station ? `[SIMULATED DEMO] ${L.nearest_station} · ${L.distance_km} km (prototype only — not a real facility)` : "–";
+    $("locDisplay").textContent = L.display || "";
+    const shared = L.location_mode && !["unknown", "denied"].includes(L.location_mode);
+    $("locBadge").textContent = { real_gps: "Device GPS", demo_location: "Demo location", manual: "Typed", landmark: "Landmark", area: "Area", denied: "Not shared" }[L.location_mode] || "Not shared";
+    $("locSummary").textContent = shared ? L.display : (L.location_mode === "denied" ? "Not shared. You can type an address or landmark instead." : "Not shared yet. Sharing it helps a responder find you.");
+
+    renderRealFacilities(out.nearby_facilities);
+
+    const prio = out.priority_changes || [];
+    $("priorityChanges").innerHTML = prio.length
+      ? `<ul class="list-sm">${prio.map((p) => `<li><strong>Turn ${p.turn}:</strong> ${esc(p.explanation)}</li>`).join("")}</ul>`
+      : '<span class="muted">No priority changes yet.</span>';
+
+    const tl = inc.timeline || [];
+    $("timelineCount").textContent = tl.length;
+    $("timelineList").innerHTML = tl.map((ev) => `<li>[T${ev.turn}] <strong>${esc(ev.event)}</strong>: ${esc(ev.detail)}</li>`).join("");
+
+    $("flags").innerHTML = out.flags.length ? out.flags.map((f) => `<span class="chip">${esc(f)}</span>`).join("") : '<span class="muted">none</span>';
+    $("summary").textContent = out.handover_summary || "Appears once a service is connected.";
+    // Redact raw caller coordinates from the caller screen JSON preview (shown only in Responder view)
+    const redactedOut = JSON.parse(JSON.stringify(out));
+    if (redactedOut.map && redactedOut.map.center) {
+      delete redactedOut.map.center.lat;
+      delete redactedOut.map.center.lng;
+    }
+    if (redactedOut.map && redactedOut.map.route && redactedOut.map.route.geometry) {
+      redactedOut.map.route.geometry = `[${redactedOut.map.route.geometry.length} road points redacted]`;
+    }
+    $("json").textContent = JSON.stringify(redactedOut, null, 2);
+    drawMap(out.map, out);
+  }
+
+  function renderRealFacilities(nf) {
+    const box = $("realFacilitiesBox");
+    const badge = $("osmMetaBadge");
+    if (!nf) {
+      badge.textContent = "Not queried yet";
+      box.innerHTML = 'Use <strong>Refresh nearby facilities (OSM)</strong> or <strong>Use my current location</strong> during an active session to query OpenStreetMap Overpass &amp; OSRM.';
+      return;
+    }
+    const isStale = Boolean(nf.stale || nf.potentially_outdated || nf.status === "stale");
+    const lookupStatusLabel = isStale ? "potentially_outdated" : (nf.lookup_status || nf.status || "unknown");
+    badge.textContent = `${nf.source || "OpenStreetMap"} · ${lookupStatusLabel} · ${nf.retrieved_at || ""}`;
+    if (nf.status === "error") {
+      let errHtml = `<div class="alert warn"><strong>Facility lookup error (${esc(nf.error_code || "ERROR")}):</strong> ${esc(nf.error || "Service unavailable.")}<br><span class="muted">Lookup status: <code>${esc(lookupStatusLabel)}</code> · Data source: <code>${esc(nf.source || "OpenStreetMap")}</code>. Simulated demo stations are kept separate and are never shown as real facilities.</span></div>`;
+      if (nf.nr_police_station_status && nf.nr_police_station_status.message) {
+        errHtml += `<div class="alert warn" style="margin-top:6px;">ℹ️ <strong>N.R. Police Station Status:</strong> ${esc(nf.nr_police_station_status.message)}</div>`;
+      }
+      box.innerHTML = errHtml;
+      return;
+    }
+    let html = "";
+    if (isStale) {
+      html += `<div class="alert warn" style="margin-bottom:8px;">⚠️ <strong>Potentially Outdated Facility Results (Preserved from Last Successful Lookup):</strong> ${esc(nf.stale_notice || nf.error || "Latest refresh failed; showing last verified OpenStreetMap facilities.")}</div>`;
+    }
+    if (nf.radius_expanded && nf.expansion_notice) {
+      html += `<div class="alert warn" style="margin-bottom:8px;">⚠️ ${esc(nf.expansion_notice)}</div>`;
+    }
+    if (nf.nr_police_station_status && nf.nr_police_station_status.message) {
+      const nr = nf.nr_police_station_status;
+      html += `<div class="alert ${nr.found_in_osm ? "" : "warn"}" style="margin-bottom:8px;">🚓 <strong>N.R. Police Station Lookup (${esc(nr.status)}):</strong> ${esc(nr.message)}</div>`;
+    }
+    const cats = [
+      { key: "police", label: "🚓 Nearest Verified Real Police Station", color: "var(--police)" },
+      { key: "hospital", label: "🏥 Nearest Verified Real Hospital / Clinic", color: "var(--med)" },
+      { key: "fire", label: "🚒 Nearest Verified Real Fire Station", color: "var(--fire)" },
+    ];
+    const nearest = nf.nearest_by_category || {};
+    const anyFound = (nf.facilities && nf.facilities.length > 0);
+    if (!anyFound) {
+      html += `<p class="muted">No real facilities found within ${nf.search_radius_km || 10} km in OpenStreetMap (status: <code>${esc(lookupStatusLabel)}</code>). No facilities were fabricated and simulated stations were not substituted.</p>`;
+    } else {
+      html += `<div style="display:grid;gap:6px;margin-bottom:8px;">`;
+      for (const c of cats) {
+        const f = nearest[c.key];
+        if (!f) {
+          html += `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;"><strong style="color:${c.color}">${c.label}:</strong> <span class="muted">None verified in OpenStreetMap within ${nf.search_radius_km} km (simulated demo station not substituted)</span></div>`;
+        } else {
+          const distM = f.straight_line_m != null ? ` (${f.straight_line_m} m)` : "";
+          const sl = `${f.straight_line_km} km${distM} straight-line (Haversine)`;
+          const rd = f.route_available && f.road_distance_km !== null
+            ? ` · <strong>${f.road_distance_km} km road distance</strong> (~${f.estimated_travel_time_min} min via ${esc(f.routing_source || "OSRM")}, approximate)`
+            : ` · <span class="muted">Road route unavailable (${esc(f.routing_error || "straight-line only")})</span>`;
+          const fSource = f.data_source || nf.source || "OpenStreetMap";
+          const fStatus = (isStale || f.potentially_outdated) ? "potentially_outdated" : (f.lookup_status || lookupStatusLabel);
+          html += `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;">
+            <strong style="color:${c.color}">${c.label}:</strong> <strong>${esc(f.name)}</strong> <span class="chip">${esc(f.subcategory || f.category)}</span> <span class="chip">${esc(fStatus)}</span><br>
+            <span>📏 ${sl}${rd}</span><br>
+            <span class="muted">🔎 Source: ${esc(fSource)} · Lookup status: ${esc(fStatus)}</span><br>
+            ${f.address ? `<span class="muted">📍 ${esc(f.address)}</span><br>` : ""}
+          </div>`;
+        }
+      }
+      html += `</div>`;
+      html += `<details><summary class="muted" style="cursor:pointer;">All ${nf.facilities.length} verified OpenStreetMap facilities sorted by straight-line distance (${nf.search_radius_km} km radius)</summary><ul class="list-sm" style="margin-top:6px;">` +
+        nf.facilities.slice(0, 15).map((f) => {
+          const fStatus = (isStale || f.potentially_outdated) ? "potentially_outdated" : (f.lookup_status || lookupStatusLabel);
+          const distM = f.straight_line_m != null ? ` / ${f.straight_line_m} m` : "";
+          return `<li><strong>${esc(f.name)}</strong> [${esc(f.subcategory || f.category)}] — ${f.straight_line_km} km${distM} straight-line${f.road_distance_km != null ? `, ${f.road_distance_km} km road (~${f.estimated_travel_time_min} min)` : ""} · <span class="muted">${esc(f.data_source || nf.source || "OpenStreetMap")} (${esc(fStatus)})</span>${f.address ? ` · ${esc(f.address)}` : ""}</li>`;
+        }).join("") +
+        `</ul></details>`;
+    }
+    if (nf.availability_disclaimer) {
+      html += `<p class="muted" style="margin-top:6px;font-size:0.75rem;">⚠️ ${esc(nf.availability_disclaimer)} Source: ${esc(nf.source)} (${esc(nf.routing_source)}) · Status: ${esc(lookupStatusLabel)} at ${esc(nf.retrieved_at || "")}.</p>`;
+    }
+    box.innerHTML = html;
+  }
+
+  // Google-Maps-style road route map (Leaflet + OSM tiles; SVG fallback). See /raksha/assets/route_map.js
+  const routeMap = window.RakshaRouteMap
+    ? window.RakshaRouteMap.create($("map"), { onSelect: (osmId) => requestRoute({ osm_id: osmId }) })
+    : null;
+  // autoRouteKey: one automatic OSRM request per (call, origin, primary destination) — never on polling.
+  // manualRouteKey: once a person picks a destination, auto-routing stops for that call+origin.
+  let autoRouteKey = null, manualRouteKey = null, routeBusy = false;
+  const originKey = (m) => (m && m.center ? `${callId}|${m.center.lat}|${m.center.lng}` : null);
+
+  function populateRouteSelect(m) {
+    const sel = $("routeDest");
+    const real = (m && m.real_facilities ? m.real_facilities : []).filter((f) => !f.simulated);
+    const current = sel.value;
+    if (!real.length) {
+      sel.innerHTML = '<option value="">No verified real facilities yet</option>';
+      sel.disabled = true; $("btnRoute").disabled = true;
+      return;
+    }
+    const labels = { hospital: "Hospitals / Clinics", police: "Police Stations", fire: "Fire Stations" };
+    let html = '<optgroup label="Nearest verified (by straight-line)">' +
+      ["hospital", "police", "fire"].filter((c) => real.some((f) => f.category === c))
+        .map((c) => `<option value="cat:${c}">Nearest ${{ hospital: "hospital / clinic", police: "police station", fire: "fire station" }[c]}</option>`).join("") + "</optgroup>";
+    for (const c of ["hospital", "police", "fire"]) {
+      const list = real.filter((f) => f.category === c);
+      if (!list.length) continue;
+      html += `<optgroup label="${labels[c]} (verified OpenStreetMap)">` +
+        list.map((f) => `<option value="id:${esc(f.osm_id)}">${esc(f.name)} · ${f.straight_line_km} km straight-line</option>`).join("") + "</optgroup>";
+    }
+    sel.innerHTML = html;
+    const dest = m.route && m.route.destination ? `id:${m.route.destination.osm_id}` : null;
+    if (dest && [...sel.options].some((o) => o.value === dest)) sel.value = dest;
+    else if (current && [...sel.options].some((o) => o.value === current)) sel.value = current;
+    sel.disabled = false; $("btnRoute").disabled = false;
+  }
+
+  async function requestRoute(body, manual = true) {
+    if (!callId || routeBusy) return;
+    if (manual && lastOut && lastOut.map) manualRouteKey = originKey(lastOut.map);
+    routeBusy = true;
+    $("routeSummary").innerHTML = '<div class="route-sum muted">Calculating road route (OSRM)…</div>';
+    try {
+      const out = await api(`/call/${callId}/route`, body);
+      render(out);
+    } catch (e) {
+      $("routeSummary").innerHTML = `<div class="route-sum route-unavail">⚠️ Routing cannot currently be calculated: ${esc(e.message || e)}</div>`;
+    } finally {
+      routeBusy = false;
+    }
+  }
+
+  function drawMap(m, out) {
+    const real = m && m.real_facilities ? m.real_facilities.filter((f) => !f.simulated) : [];
+    populateRouteSelect(m);
+    const RRM = window.RakshaRouteMap;
+    $("destPanel").innerHTML = m && RRM ? RRM.destinationsHtml(m.destinations, { selectable: true }) : "";
+    $("routeSummary").innerHTML = m && RRM ? RRM.summaryHtml(m.route, { hasRealFacilities: real.length > 0 }) : "";
+    if (routeMap) routeMap.render(m);
+    else $("map").innerHTML = '<p class="muted">Map module unavailable.</p>';
+    // Auto-route to the incident's PRIMARY relevant destination (by department, not by raw distance),
+    // only until someone picks a destination manually.
+    const dest = m && m.destinations;
+    const primary = dest && dest.entries && dest.entries[0];
+    if (!callId || !primary || !primary.facility) return;
+    const ok = originKey(m);
+    if (manualRouteKey === ok) return;
+    const routed = m.route && m.route.destination ? m.route.destination.osm_id : null;
+    if (routed === primary.facility.osm_id) return;
+    const key = `${ok}|${primary.facility.osm_id}`;
+    if (key === autoRouteKey) return;
+    autoRouteKey = key;
+    requestRoute({ role: "primary" }, false);
+  }
+
+  $("destPanel").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-route-osm]");
+    if (b) requestRoute({ osm_id: b.getAttribute("data-route-osm") });
+  });
+
+  $("btnRoute").onclick = () => {
+    const v = $("routeDest").value;
+    if (v.startsWith("cat:")) requestRoute({ category: v.slice(4) });
+    else if (v.startsWith("id:")) requestRoute({ osm_id: v.slice(3) });
+  };
+
+  // The map lives in a collapsed panel; redraw it when the panel opens so Leaflet can size itself.
+  $("toolsPanel").addEventListener("toggle", () => {
+    if ($("toolsPanel").open && routeMap) routeMap.render(lastOut ? lastOut.map : null);
+  });
+
+  function getGps(forceRealBrowserGps = false) {
+    return new Promise((res) => {
+      if (!forceRealBrowserGps && $("demoLoc").checked && !$("denyGps").checked) return res({ gps: DEMO_GPS });
+      if ($("denyGps").checked || !navigator.geolocation) {
+        return res({
+          denied: !!$("denyGps").checked,
+          reason: !navigator.geolocation ? "unavailable" : "denied",
+        });
+      }
+      let settled = false;
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          if (settled) return;
+          settled = true;
+          res({
+            gps: {
+              lat: p.coords.latitude,
+              lng: p.coords.longitude,
+              accuracy: p.coords.accuracy,
+              is_demo: false
+            }
+          });
+        },
+        (err) => {
+          if (settled) return;
+          settled = true;
+          res({
+            denied: !!(err && err.code === 1),
+            reason: (err && err.code === 1) ? "denied" : (err && err.code === 3) ? "timeout" : "unavailable",
+            code: err && err.code,
+            error: err && err.message,
+          });
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    });
+  }
+
+  async function allowLocationDirect() {
+    if (!navigator.geolocation) {
+      gpsPermissionDenied = true;
+      return;
+    }
+    const g = await getGps(true);
+    if (!g || !g.gps) {
+      if (g && g.reason === "denied") gpsPermissionDenied = true;
+      if (callId) render(await api(`/call/${callId}/location`, { denied: true }));
+      return;
+    }
+    if (callId) {
+      const out = await api(`/call/${callId}/location`, {
+        gps: g.gps,
+        address: null,
+        refresh_facilities: true,
+        radius_km: parseFloat(($("facilityRadius") && $("facilityRadius").value) || "10"),
+      });
+      render(out);
+      const reply = out.conversation_reply || out.next_utterance;
+      if (reply) addMsg("bot", reply);
+      document.querySelectorAll(".loc-consent-wrap").forEach((el) => el.remove());
+    }
+  }
+  window.allowLocationDirect = allowLocationDirect;
+
+  let gpsPermissionDenied = false;
+  let pendingLocationConsent = false;
+  let locationConfirmedInSession = false;
+  let turnInFlight = false;
+  let turnCounter = 0;
+
+  function nextClientTurnId() {
+    turnCounter += 1;
+    return `${callId || "new"}-${Date.now()}-${turnCounter}`;
+  }
+
+  function setChatBusy(busy) {
+    turnInFlight = Boolean(busy);
+    const form = $("chatForm");
+    const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+    if (submitBtn) submitBtn.disabled = turnInFlight;
+  }
+
+  function isAffirmativeLocationConsent(text) {
+    const raw = String(text || "").trim();
+    const t = raw.toLowerCase();
+    if (!t) return false;
+    if (/^(?:no|nope|nah|don'?t|do not|never|cancel|not now|i refuse|नहीं|मत|ಇಲ್ಲ|ಬೇಡ)\b/i.test(t)) return false;
+    return (
+      /^(?:yes|yeah|yep|yup|ok|okay|sure|fine|alright|please|go ahead|allow|grant|agreed?|i agree)(?:[,!.\s]+(?:you can|can|please|go ahead|do it|access(?: my)?(?: current)? location|check(?: my)?(?: current)? location|share(?: my)? location|use(?: my)?(?: current)? (?:location|gps)|my location|location|gps|sir|ma'?am))*[.!?\s]*$/i.test(t) ||
+      /\b(?:you can|can|may|ok(?:ay)? to|go ahead and|please)?\s*(?:access|check|use|get|find|track|read|share|take)\s+(?:my\s+)?(?:current\s+)?(?:location|gps|position|coordinates)\b/i.test(t) ||
+      /(?:हाँ|हां|ठीक है|अनुमति है|लोकेशन देख सकते|लोकेशन इस्तेमाल कर सकते|ಹೌದು|ಸರಿ|ಲೊಕೇಶನ್|ಸ್ಥಳ ನೋಡಬಹುದು)/.test(raw)
+    );
+  }
+
+  function ensureShareLocationButton() {
+    $("btnShareLoc").classList.add("primary");
+    if ($("locSummary")) {
+      $("locSummary").textContent = "Tap Share My Location to send your device coordinates.";
+    }
+    if (!document.querySelector(".loc-consent-wrap")) {
+      const consentBtn = document.createElement("button");
+      consentBtn.type = "button";
+      consentBtn.className = "primary";
+      consentBtn.style.margin = "6px 0";
+      consentBtn.textContent = "📍 Share My Location";
+      consentBtn.onclick = () => requestRealBrowserGpsAndFacilities();
+      const wrap = document.createElement("div");
+      wrap.className = "msg bot loc-consent-wrap";
+      wrap.style.background = "transparent";
+      wrap.style.padding = "2px 0";
+      wrap.appendChild(consentBtn);
+      $("transcript").appendChild(wrap);
+      $("transcript").scrollTop = $("transcript").scrollHeight;
+    }
+  }
+
+  async function requestRealBrowserGpsAndFacilities(opts = {}) {
+    if (!callId) {
+      await startCall({ mode: currentMode });
+    }
+    if (!callId) return;
+    if (opts.consentText && !opts.callerAlreadyLogged) {
+      addMsg("caller", opts.consentText);
+    }
+    $("demoLoc").checked = false;
+    $("denyGps").checked = false;
+    $("locSummary").textContent = "Waiting for your browser's location permission…";
+    if (opts.consentText) $("typing").classList.add("show");
+
+    if (!opts.gpsPromise && !navigator.geolocation) {
+      $("denyGps").checked = true;
+      gpsPermissionDenied = true;
+      pendingLocationConsent = false;
+      $("typing").classList.remove("show");
+      $("locSummary").textContent = "Your browser cannot provide GPS location. Please type your street address or landmark.";
+      showLocPanel("locManualForm");
+      $("locManualInput").focus();
+      try {
+        const locPayload = opts.consentText ? { denied: true, consent_text: opts.consentText } : { denied: true };
+        const out = await api(`/call/${callId}/location`, locPayload);
+        render(out);
+      } catch (e) {}
+      addMsg("sys", "Browser geolocation is unavailable on this device. Please enter your address or landmark manually.");
+      if (opts.consentText) {
+        addMsg("bot", "Your browser cannot access GPS right now. Please type your street address or a nearby landmark.");
+      }
+      return;
+    }
+
+    const g = opts.gpsPromise ? await opts.gpsPromise : await getGps(true);
+    const radiusKm = parseFloat($("facilityRadius").value || "10");
+    if (g.gps) {
+      let resolvedAddr = null;
+      try { resolvedAddr = await reverseGeocode(g.gps.lat, g.gps.lng); } catch (e) {}
+      try {
+        const locPayload = {
+          gps: g.gps,
+          address: resolvedAddr || null,
+          refresh_facilities: true,
+          radius_km: radiusKm,
+        };
+        if (opts.consentText) locPayload.consent_text = opts.consentText;
+        const out = await api(`/call/${callId}/location`, locPayload);
+        gpsPermissionDenied = false;
+        pendingLocationConsent = false;
+        locationConfirmedInSession = Boolean(out.location && out.location.confirmed);
+        showLocPanel(null);
+        document.querySelectorAll(".loc-consent-wrap").forEach((el) => el.remove());
+        $("btnShareLoc").classList.remove("primary");
+        render(out);
+        const displayAddr = (out.location && (out.location.address || out.location.display))
+          || resolvedAddr
+          || `${g.gps.lat.toFixed(5)}, ${g.gps.lng.toFixed(5)}`;
+        if (locationConfirmedInSession) {
+          addMsg("sys", `Location confirmed (device GPS, ±${Math.round(g.gps.accuracy)} m): ${displayAddr}. Responder dashboard updated and OpenStreetMap checked within ${radiusKm} km.`);
+        } else {
+          addMsg("sys", `Device GPS coordinates received (±${Math.round(g.gps.accuracy)} m): ${displayAddr}. Awaiting your confirmation of the address; OpenStreetMap checked within ${radiusKm} km.`);
+        }
+        const reply = out.conversation_reply || out.next_utterance;
+        if (reply) {
+          addMsg("bot", reply);
+          await speak(reply, out.reply_language, out.tts);
+        }
+      } catch (err) {
+        $("locSummary").textContent = "Failed to save location to server. You can try again or enter your address manually.";
+        showLocPanel("locManualForm");
+        addMsg("sys", "Could not confirm your location with the server. Please try again or enter your address manually.");
+      } finally {
+        $("typing").classList.remove("show");
+      }
+      return;
+    }
+
+    $("typing").classList.remove("show");
+    // Explicit failure/denial handling — never fabricate coordinates
+    if (g.reason === "denied") {
+      document.querySelectorAll(".loc-consent-wrap").forEach((el) => el.remove());
+      $("btnShareLoc").classList.remove("primary");
+      gpsPermissionDenied = true;
+      pendingLocationConsent = false;
+      $("denyGps").checked = true;
+      $("locSummary").textContent = "Location permission denied. Enter your street address or landmark below.";
+      showLocPanel("locManualForm");
+      $("locManualInput").focus();
+      let locOut = null;
+      try {
+        const locPayload = opts.consentText ? { denied: true, consent_text: opts.consentText } : { denied: true };
+        locOut = await api(`/call/${callId}/location`, locPayload);
+        render(locOut);
+      } catch (e) {}
+      addMsg("sys", "Location permission was denied. Please enter your street address or nearby landmark manually.");
+      if (opts.consentText) {
+        const denialReply = (locOut && (locOut.conversation_reply || locOut.next_utterance))
+          || "Location permission was denied or blocked in your browser. Please type your street address or a nearby landmark.";
+        addMsg("bot", denialReply);
+        await speak(denialReply, locOut && locOut.reply_language, locOut && locOut.tts);
+      }
+    } else if (g.reason === "timeout") {
+      $("locSummary").textContent = "Location request timed out. Try Share My Location again or type your address.";
+      showLocPanel("locManualForm");
+      ensureShareLocationButton();
+      $("locManualInput").focus();
+      addMsg("sys", "Browser location timed out. You can try Share My Location again or enter your address manually.");
+      if (opts.consentText) {
+        addMsg("bot", "Your device location request timed out. Please tap Share My Location to try again, or type your street address or nearby landmark.");
+      }
+    } else {
+      document.querySelectorAll(".loc-consent-wrap").forEach((el) => el.remove());
+      $("btnShareLoc").classList.remove("primary");
+      pendingLocationConsent = false;
+      $("denyGps").checked = true;
+      $("locSummary").textContent = "Location unavailable on this device. Please type your address or landmark.";
+      showLocPanel("locManualForm");
+      $("locManualInput").focus();
+      let locOut = null;
+      try {
+        const locPayload = opts.consentText ? { denied: true, consent_text: opts.consentText } : { denied: true };
+        locOut = await api(`/call/${callId}/location`, locPayload);
+        render(locOut);
+      } catch (e) {}
+      addMsg("sys", "Browser location is unavailable right now. Please enter your address or landmark manually.");
+      if (opts.consentText) {
+        const unavailReply = (locOut && (locOut.conversation_reply || locOut.next_utterance))
+          || "Browser location is unavailable on this device. Please type your street address or a nearby landmark.";
+        addMsg("bot", unavailReply);
+        await speak(unavailReply, locOut && locOut.reply_language, locOut && locOut.tts);
+      }
+    }
+  }
+
+  async function refreshNearbyFacilitiesOnly() {
+    if (!callId) return;
+    const radiusKm = parseFloat($("facilityRadius").value || "10");
+    addMsg("sys", `Querying OpenStreetMap Overpass & OSRM (radius ${radiusKm} km)...`);
+    const out = await api(`/call/${callId}/facilities`, { radius_km: radiusKm });
+    render(out);
+    if (out.nearby_facilities && out.nearby_facilities.status === "ok") {
+      addMsg("sys", `Found ${out.nearby_facilities.facilities.length} real nearby facilities via ${out.nearby_facilities.source}.`);
+    } else if (out.nearby_facilities && out.nearby_facilities.status === "stale") {
+      addMsg("sys", `Refresh failed (${out.nearby_facilities.error_code || "timeout"}); preserved ${out.nearby_facilities.facilities.length} last verified facilities (marked potentially outdated).`);
+    } else if (out.nearby_facilities && out.nearby_facilities.error) {
+      addMsg("sys", `Nearby facility lookup error: ${out.nearby_facilities.error}`);
+    }
+  }
+
+  let startingCallPromise = null;
+  let welcomeShownForCall = null;
+
+  async function startCall(opts = {}) {
+    if (startingCallPromise) return startingCallPromise;
+    startingCallPromise = (async () => {
+      if (callId) await endCall("caller_hangup", true);
+      $("transcript").innerHTML = "";
+      $("endSummary").hidden = true;
+      showReplyControls(false, false);
+      gpsPermissionDenied = false;
+      pendingLocationConsent = false;
+      locationConfirmedInSession = false;
+      setChatBusy(false);
+      if (opts.deny !== undefined) $("denyGps").checked = opts.deny;
+      if (opts.mode) setModeUI(opts.mode);
+      const deny = $("denyGps").checked;
+      const out = await api("/call/start", {
+        gps_denied: deny,
+        lang_hint: $("lang").value.slice(0, 2),
+        mode: currentMode,
+      });
+      callId = out.call_id;
+      setLive(true);
+      if (welcomeShownForCall !== callId) {
+        welcomeShownForCall = callId;
+        const reply = "You are now in chat mode. How can I assist you?";
+        addMsg("bot", reply);
+        render(out);
+        const spoken = opts.silentSpeak ? Promise.resolve() : speak(reply, out.reply_language);
+        if ($("demoLoc").checked || $("denyGps").checked) {
+          const g = await getGps(false);
+          if (callId === out.call_id) {
+            const locOut = await api(`/call/${callId}/location`, g.gps ? { gps: g.gps } : { denied: true });
+            render(locOut);
+          }
+        }
+        await spoken;
+      } else {
+        render(out);
+      }
+      if (currentMode === "voice" && !["error", "speaking"].includes($("voiceState").dataset.state)) setVoiceState("ready", "tap the microphone to speak");
+    })();
+    try {
+      await startingCallPromise;
+    } finally {
+      startingCallPromise = null;
+    }
+  }
+
+  async function applyTurnResponse(out) {
+    const reply = out.conversation_reply || out.next_utterance;
+    if (reply) addMsg("bot", reply);
+    render(out);
+    const loc = out.location || {};
+    const hasRealCoords = Boolean(loc.lat != null && !loc.is_demo);
+    locationConfirmedInSession = Boolean(loc.confirmed);
+    const awaitingLocConfirm = (out.awaiting === "awaiting_location_confirmation") || (loc.loc_status === "pending_confirmation");
+    const pqType = (out.pending_question && out.pending_question.type) ? out.pending_question.type : "";
+    const asksLocationConsent = Boolean(
+      pqType === "gps_consent" ||
+      out.request_location_consent ||
+      out.prompt_share_location_button ||
+      out.awaiting === "location_consent" ||
+      out.awaiting === "browser_gps_share"
+    );
+    if (locationConfirmedInSession || awaitingLocConfirm || hasRealCoords || gpsPermissionDenied || $("denyGps").checked || locationPref === "manual_only") {
+      pendingLocationConsent = false;
+      document.querySelectorAll(".loc-consent-wrap").forEach((el) => el.remove());
+      $("btnShareLoc").classList.remove("primary");
+    } else if (asksLocationConsent) {
+      pendingLocationConsent = true;
+      if (!document.querySelector(".loc-consent-wrap")) {
+        const wrap = document.createElement("div");
+        wrap.className = "msg bot loc-consent-wrap";
+        const hl = out.highlight_allow_location ? "box-shadow:0 0 0 3px #38bdf8;" : "";
+        const notNowBtn = (currentMode === "discreet")
+          ? `<button type="button" class="qreply" onclick="sendTurn({text:'not now'},'NOT NOW')">NOT NOW</button>`
+          : "";
+        wrap.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          <button type="button" class="qreply primary" style="${hl}" onclick="if(typeof allowLocationDirect==='function')allowLocationDirect();">ALLOW LOCATION</button>
+          <button type="button" class="qreply" onclick="const inp=$('say');if(inp){inp.focus();inp.placeholder='Type your address or landmark...';}">ENTER LOCATION MANUALLY</button>
+          ${notNowBtn}
+        </div>`;
+        $("transcript").appendChild(wrap);
+        $("transcript").scrollTop = $("transcript").scrollHeight;
+      }
+    } else {
+      pendingLocationConsent = false;
+    }
+    if (out.ended) {
+      callId = null;
+      welcomeShownForCall = null;
+      pendingLocationConsent = false;
+      locationConfirmedInSession = false;
+      setChatBusy(false);
+      setLive(false);
+    }
+    await speak(reply, out.reply_language, out.tts);
+    if (currentMode === "voice" && $("voiceState").dataset.state === "generating") setVoiceState("ready");
+  }
+
+  async function _executeSendTurn(body, label) {
+    if (!callId) return;
+    if (body.event !== "silence") addMsg("caller", label ?? (body.text ? body.text : "[silence]"));
+    body.whisper = $("whisper").checked || (currentMode === "discreet");
+    body.mode = currentMode;
+    if (!body.client_turn_id) body.client_turn_id = nextClientTurnId();
+    if (body.stt_confidence === undefined) body.stt_confidence = parseFloat($("conf").value);
+    $("typing").classList.add("show");
+    if (currentMode === "voice") setVoiceState("generating");
+    let out;
+    try {
+      out = await api(`/call/${callId}/turn`, body);
+    } finally {
+      $("typing").classList.remove("show");
+    }
+    await applyTurnResponse(out);
+  }
+
+  async function sendTurn(body, label) {
+    if (!callId || turnInFlight) return;
+    setChatBusy(true);
+    try {
+      await _executeSendTurn(body, label);
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
+  function encodeWav16k(samples, sampleRate) {
+    const buf = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buf);
+    const ws = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    ws(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); ws(8, "WAVE");
+    ws(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true); ws(36, "data");
+    view.setUint32(40, samples.length * 2, true);
+    for (let i = 0, off = 44; i < samples.length; i++, off += 2) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return new Blob([buf], { type: "audio/wav" });
+  }
+
+  // Gnani Prisma path: record 16-bit mono WAV in the browser, upload, get transcript + reply.
+  async function startPrismaRecording() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setVoiceState("error", "this browser cannot record audio; use the chat instead");
+      return;
+    }
+    if (activeAudio) { try { activeAudio.pause(); } catch (e) {} activeAudio = null; }
+    setVoiceState("listening", "allow the microphone if your browser asks");
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+      const denied = e && (e.name === "NotAllowedError" || e.name === "SecurityError");
+      setVoiceState("error", denied ? "microphone permission denied; allow it in your browser settings or use the chat" : "no microphone available");
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx;
+    try { ctx = new AC({ sampleRate: 16000 }); } catch (e) { ctx = new AC(); }  // the server resamples other rates
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    const chunks = [];
+    proc.onaudioprocess = (ev) => chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+    src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    recCtx = { stream, ctx, proc, chunks, timer: setTimeout(() => stopPrismaRecording(), 30000) };
+    $("micWav").textContent = "Stop recording";
+    updateMicUI();
+    setVoiceState("listening", "tap again when you finish speaking");
+  }
+
+  async function stopPrismaRecording() {
+    const r = recCtx;
+    if (!r) return;
+    recCtx = null;
+    clearTimeout(r.timer);
+    try { r.proc.disconnect(); } catch (e) {}
+    r.stream.getTracks().forEach((t) => t.stop());
+    const rate = r.ctx.sampleRate;
+    try { await r.ctx.close(); } catch (e) {}
+    $("micWav").textContent = "Record for Gnani Prisma";
+    updateMicUI();
+    const total = r.chunks.reduce((a, c) => a + c.length, 0);
+    if (total < rate * 0.4) { setVoiceState("error", "recording too short; tap, speak, then tap again"); return; }
+    const merged = new Float32Array(total);
+    let off = 0;
+    for (const c of r.chunks) { merged.set(c, off); off += c.length; }
+    await sendAudio(encodeWav16k(merged, rate));
+  }
+
+  async function sendAudio(blob) {
+    if (!callId) return;
+    setVoiceState("processing", "Gnani Prisma is transcribing");
+    $("mic").disabled = true; $("micWav").disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append("audio", blob, "caller.wav");
+      let r;
+      try {
+        r = await netFetch(`${BASE}/call/${callId}/audio?lang_hint=${$("lang").value.slice(0, 2)}&whisper=${$("whisper").checked}`, { method: "POST", body: fd });
+      } catch (e) {
+        setVoiceState("error", "network error; check your connection and try again");
+        return;
+      }
+      if (!r.ok) {
+        let detail = "";
+        try { detail = (await r.json()).detail || ""; } catch (e) {}
+        addMsg("sys", `Speech recognition failed (HTTP ${r.status})${detail ? ": " + detail : ""}`);
+        setVoiceState("error", r.status === 503 ? "Gnani Prisma is not enabled on this server" : "speech recognition failed; please try again");
+        return;
+      }
+      const out = await r.json();
+      const heard = ((out.stt && out.stt.transcript) || "").trim();
+      addMsg("caller", heard || "[no speech detected]");
+      if (!heard) addMsg("sys", "No speech was detected. Speak a little louder or closer to the microphone, then try again.");
+      setVoiceState("generating");
+      await applyTurnResponse(out);
+    } finally {
+      $("mic").disabled = false; $("micWav").disabled = !callId;
+    }
+  }
+
+  async function endCall(reason, quiet) {
+    if (!callId) return;
+    const id = callId;
+    callId = null;
+    welcomeShownForCall = null;
+    setLive(false);
+    if (rec) rec.stop();
+    if (recCtx) { try { recCtx.stream.getTracks().forEach((t) => t.stop()); } catch (e) {} recCtx = null; }
+    if (activeAudio) { try { activeAudio.pause(); } catch (e) {} activeAudio = null; }
+    showReplyControls(false, false);
+    const out = await api(`/call/${id}/end`, { reason });
+    if (!quiet) {
+      addMsg("sys", { caller_hangup: "Conversation ended by the caller.", human_takeover: "Human dispatcher took over.", dropped: "Call dropped. Flagged for callback." }[reason]);
+      render(out);
+      showSummary(out.summary);
+      setVoiceState("ended");
+    }
+  }
+
+  function showSummary(sm) {
+    if (!sm) return;
+    const details = [...(sm.details.injuries || []), ...(sm.details.threats || [])];
+    const items = [
+      ["Emergency type", sm.emergency_type],
+      ["Severity", sm.severity],
+      ["Priority", sm.priority.length ? sm.priority.map((p) => `${p.priority}. ${p.department}`).join(", ") : "None routed"],
+      ["Location", sm.location],
+      ["Details", details.length ? details.join(", ") : "None recorded"],
+      ["Guidance given", sm.guidance_given.length ? sm.guidance_given.join("; ") : "None"],
+      ["Still unknown", sm.outstanding_information.length ? sm.outstanding_information.join(", ") : "Nothing outstanding"],
+      ["Handover", sm.handover_status],
+    ];
+    $("endSummaryList").innerHTML = items.map(([k, v]) => `<li><strong>${esc(k)}:</strong> ${esc(v)}</li>`).join("");
+    $("endStatus").textContent = sm.conversation_status.toLowerCase().replace("_", " ");
+    $("endNotice").textContent = sm.notice;
+    $("endSummary").hidden = false;
+    addMsg("sys", `Summary: ${sm.emergency_type} · severity ${sm.severity} · ${sm.handover_status}`);
+  }
+
+  function micToggle() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { setVoiceState("error", "speech input is not available in this browser; use the chat"); return; }
+    if (rec) { rec.stop(); return; }
+    if (activeAudio) { try { activeAudio.pause(); } catch (e) {} activeAudio = null; }
+    rec = new SR();
+    rec.lang = $("lang").value;
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      let finalText = "", conf = 1;
+      for (const r of e.results) {
+        if (r.isFinal) { finalText += r[0].transcript; conf = r[0].confidence || 1; }
+        else $("interim").textContent = r[0].transcript;
+      }
+      if (finalText) {
+        $("interim").textContent = "";
+        sendTurn({ text: finalText.trim(), stt_confidence: Math.min(conf, parseFloat($("conf").value)) });
+      }
+    };
+    rec.onerror = (e) => {
+      const msg = { "not-allowed": "microphone permission denied; allow it in your browser settings or use the chat",
+                    "no-speech": "no speech detected; tap and try again", network: "speech service unreachable; check your connection",
+                    "audio-capture": "no microphone available" }[e.error] || `speech input error (${e.error})`;
+      setVoiceState("error", msg);
+    };
+    rec.onend = () => { rec = null; updateMicUI(); if ($("voiceState").dataset.state === "listening") setVoiceState("ready"); };
+    rec.start();
+    updateMicUI();
+    setVoiceState("listening", "browser speech input (Gnani Prisma not enabled)");
+  }
+
+  const DEMOS = [
+    { name: "1 · Road accident (EN)", turns: [{ text: "There's been a road accident, a man is badly injured and bleeding" }, { text: "okay I'm pressing" }] },
+    { name: "2 · House fire (HI)", turns: [{ text: "मेरे घर में आग लगी है!" }, { text: "हम बाहर आ गए हैं" }] },
+    { name: "3 · Fire + Injury (KN)", turns: [{ text: "ನಮ್ಮ ಮನೆಗೆ ಬೆಂಕಿ ಬಿದ್ದಿದೆ" }, { text: "ಒಬ್ಬ ವ್ಯಕ್ತಿಗೆ ಗಾಯವಾಗಿದೆ ಮತ್ತು ರಕ್ತ ಬರುತ್ತಿದೆ" }] },
+    { name: "4 · Followed (Discreet)", mode: "discreet", whisper: true, turns: [{ text: "someone is following me" }, { text: "no" }, { text: "yes" }] },
+    { name: "5 · Vague → CPR", turns: [{ text: "something's wrong, please help" }, { text: "my father collapsed and he is not breathing" }] },
+    { name: "6 · GPS denied", deny: true, turns: [{ text: "there's a fire in my kitchen" }, { text: "okay we are outside" }, { text: "near Devaraja Market" }, { text: "yes" }] },
+    { name: "7 · Silent Keypad", turns: [{ text: "" }, { dtmf: "2" }] },
+  ];
+
+  async function runDemo(d) {
+    document.querySelectorAll("#demos button").forEach((b) => (b.disabled = true));
+    try {
+      $("whisper").checked = !!d.whisper;
+      $("conf").value = 1; $("confVal").textContent = "1.00";
+      if (!d.deny) $("demoLoc").checked = true;
+      await startCall({ deny: !!d.deny, mode: d.mode || "voice" });
+      for (const t of d.turns) {
+        await new Promise((r) => setTimeout(r, 650));
+        if (t.dtmf) await sendTurn({ text: "", dtmf: t.dtmf }, `[keypad ${t.dtmf}]`);
+        else await sendTurn({ text: t.text });
+      }
+    } catch (e) { addMsg("sys", "Error: " + e.message); }
+    document.querySelectorAll("#demos button").forEach((b) => (b.disabled = false));
+  }
+
+  DEMOS.forEach((d) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = d.name;
+    b.onclick = () => runDemo(d);
+    $("demos").appendChild(b);
+  });
+
+  const safe = (fn) => (...a) => fn(...a).catch((e) => addMsg("sys", "Error: " + e.message));
+  $("btnStart").onclick = safe(() => startCall({ mode: "voice" }));
+  $("btnEnd").onclick = safe(() => endCall("caller_hangup"));
+  $("btnEndChat").onclick = safe(() => endCall("caller_hangup"));
+  $("btnDrop").onclick = safe(() => endCall("dropped"));
+  $("btnHuman").onclick = safe(async () => {
+    if (!callId) return;
+    const out = await api(`/incidents/${callId}/takeover`, { responder: "Caller Screen Operator", notes: "Escalated from caller UI" });
+    addMsg("sys", "[SIMULATED] Human takeover flag set on the simulated responder dashboard. No real responder or emergency service has been contacted.");
+    render(out);
+  });
+  // The large mic starts a voice session first if none is active, then toggles listening.
+  // Main microphone: first tap starts the voice session (Raksha greets you); later taps start/stop listening.
+  // Gnani Prisma transcribes when live speech is enabled; otherwise browser speech input is used and labelled.
+  $("mic").onclick = safe(async () => {
+    if (!callId) { await startCall({ mode: "voice" }); return; }
+    if (currentMode !== "voice") setModeUI("voice");
+    if (prismaActive()) {
+      if (recCtx) await stopPrismaRecording(); else await startPrismaRecording();
+    } else {
+      micToggle();
+    }
+  });
+  $("micWav").onclick = safe(async () => {
+    if (!callId) return;
+    if (recCtx) await stopPrismaRecording(); else await startPrismaRecording();
+  });
+  // Chat: the input is always usable; the first message starts a session in the current chat mode.
+  $("chatForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (turnInFlight) return;
+    const t = $("say").value.trim();
+    if (!t) return;
+    // Start geolocation synchronously inside the submit gesture when caller consents to device location access.
+    const shouldTriggerGpsNow = Boolean(
+      callId &&
+      pendingLocationConsent &&
+      !locationConfirmedInSession &&
+      !gpsPermissionDenied &&
+      !$("demoLoc").checked &&
+      !$("denyGps").checked &&
+      navigator.geolocation &&
+      isAffirmativeLocationConsent(t)
+    );
+    const preStartedGpsPromise = shouldTriggerGpsNow ? getGps(true) : null;
+    $("say").value = "";
+    setChatBusy(true);
+    safe(async () => {
+      try {
+        if (preStartedGpsPromise) {
+          await requestRealBrowserGpsAndFacilities({
+            gpsPromise: preStartedGpsPromise,
+            consentText: t,
+            callerAlreadyLogged: false,
+          });
+        } else {
+          if (!callId) await startCall({ mode: currentMode });
+          await _executeSendTurn({ text: t, client_turn_id: nextClientTurnId() });
+        }
+      } finally {
+        setChatBusy(false);
+        $("typing").classList.remove("show");
+      }
+    })();
+  });
+  $("btnSilence").onclick = safe(() => sendTurn({ text: "", event: "silence" }, null));
+  document.querySelectorAll(".keypad button").forEach((b) => (b.onclick = safe(() => sendTurn({ text: "", dtmf: b.dataset.k }, `[keypad ${b.dataset.k}]`))));
+  document.querySelectorAll(".qreply").forEach((b) => (b.onclick = safe(() => sendTurn({ text: b.dataset.t }))));
+
+  // Stage 3: Isolated Zero-Typing Triage Interface (routes structured selections through existing sendTurn -> /turn)
+  const _qtFollowups = {
+    medical: [
+      { q: "Is the person conscious?", yes: "Yes, the person is conscious.", no: "No, the person is unconscious." },
+      { q: "Is the person breathing normally?", yes: "Yes, breathing normally.", no: "No, not breathing normally." },
+      { q: "Is there severe bleeding?", yes: "Yes, there is severe bleeding.", no: "No severe bleeding." },
+      { q: "Is the person having chest pain or severe pain?", yes: "Yes, severe pain.", no: "No severe pain." },
+      { q: "Are they able to move safely?", yes: "Yes, able to move.", no: "No, unable to move." },
+    ],
+    danger: [
+      { q: "Are you alone?", yes: "Yes, I am alone.", no: "No, someone is with me." },
+      { q: "Is the attacker still there?", yes: "Yes, the attacker is still here.", no: "No, the attacker has left." },
+      { q: "Are you in a locked or concealed room?", yes: "Yes, I am in a locked room.", no: "No, I am not locked in." },
+      { q: "Is anyone injured?", yes: "Yes, someone is injured.", no: "No one is injured." },
+      { q: "Can you safely stay silent?", yes: "Yes, staying silent.", no: "No, cannot stay silent." },
+    ],
+    fire: [
+      { q: "Is anyone trapped inside?", yes: "Yes, someone is trapped inside.", no: "No one is trapped inside." },
+      { q: "Is anyone injured?", yes: "Yes, someone is injured.", no: "No one is injured." },
+      { q: "Is the fire spreading?", yes: "Yes, the fire is spreading.", no: "No, the fire is not spreading." },
+      { q: "Is there heavy smoke or gas smell?", yes: "Yes, heavy smoke or gas.", no: "No heavy smoke or gas." },
+      { q: "Are you outside at a safe distance?", yes: "Yes, I am outside safely.", no: "No, still inside." },
+    ],
+  };
+  let _qtCat = null;
+  let _qtIdx = 0;
+  function _qtRenderFollowup() {
+    const list = _qtFollowups[_qtCat] || [];
+    if (!_qtCat || _qtIdx >= list.length) {
+      $("qtFollowupStep").hidden = true;
+      if (_qtCat && $("qtSvcSelectStep")) {
+        $("qtSvcSelectStep").hidden = false;
+        $("qtSvcSelectStep").style.display = "flex";
+      }
+      return;
+    }
+    $("qtFollowupQuestion").textContent = list[_qtIdx].q;
+    $("qtFollowupStep").hidden = false;
+  }
+  const _disguiseScreens = {
+    notes: $("disguiseScreenNotes"),
+    weather: $("disguiseScreenWeather"),
+    calculator: $("disguiseScreenCalculator"),
+  };
+  document.querySelectorAll(".disguise-opt-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const target = btn.dataset.disguise;
+      if (!$("disguiseOverlay") || !_disguiseScreens[target]) return;
+      Object.values(_disguiseScreens).forEach((el) => { if (el) el.hidden = true; });
+      _disguiseScreens[target].hidden = false;
+      $("disguiseOverlay").hidden = false;
+    };
+  });
+  document.querySelectorAll(".disguise-return-btn").forEach((btn) => {
+    btn.onclick = () => {
+      if ($("disguiseOverlay")) $("disguiseOverlay").hidden = true;
+      Object.values(_disguiseScreens).forEach((el) => { if (el) el.hidden = true; });
+    };
+  });
+  // Functional basic calculator (no eval)
+  let _calcExpr = "0";
+  const _calcEval = (expr) => {
+    const tokens = expr.match(/\d+(?:\.\d+)?|[+\-*/]/g);
+    if (!tokens || tokens.length === 0) return "0";
+    const vals = [];
+    const ops = [];
+    const prec = { "+": 1, "-": 1, "*": 2, "/": 2 };
+    const apply = () => {
+      const op = ops.pop();
+      const b = vals.pop();
+      const a = vals.pop();
+      if (a === undefined || b === undefined) return;
+      if (op === "+") vals.push(a + b);
+      else if (op === "-") vals.push(a - b);
+      else if (op === "*") vals.push(a * b);
+      else if (op === "/") vals.push(b === 0 ? NaN : a / b);
+    };
+    for (const t of tokens) {
+      if (/^[+\-*/]$/.test(t)) {
+        while (ops.length && prec[ops[ops.length - 1]] >= prec[t]) apply();
+        ops.push(t);
+      } else {
+        vals.push(parseFloat(t));
+      }
+    }
+    while (ops.length) apply();
+    const res = vals[0];
+    return Number.isFinite(res) ? String(Number(res.toFixed(8))) : "Error";
+  };
+  if ($("calcGrid") && $("calcDisplay")) {
+    $("calcGrid").onclick = (e) => {
+      const btn = e.target.closest("button[data-calc]");
+      if (!btn) return;
+      const k = btn.dataset.calc;
+      if (k === "C") {
+        _calcExpr = "0";
+      } else if (k === "DEL") {
+        _calcExpr = _calcExpr.length > 1 ? _calcExpr.slice(0, -1) : "0";
+      } else if (k === "=") {
+        _calcExpr = _calcEval(_calcExpr);
+      } else if (k === ".") {
+        const lastNum = _calcExpr.split(/[+\-*/]/).pop();
+        if (!lastNum.includes(".")) _calcExpr += ".";
+      } else if (/^[+\-*/]$/.test(k)) {
+        if (/[+\-*/]$/.test(_calcExpr)) _calcExpr = _calcExpr.slice(0, -1) + k;
+        else _calcExpr += k;
+      } else {
+        _calcExpr = _calcExpr === "0" || _calcExpr === "Error" ? k : _calcExpr + k;
+      }
+      $("calcDisplay").value = _calcExpr;
+    };
+  }
+  // Shared Zero-Typing Quick Triage + Discreet Mode service & location workflow
+  let _qtPendingSvc = null;
+  const _qtPrompts = {
+    police: "Do you want to request police assistance?",
+    ambulance: "Do you want to request an ambulance?",
+    fire: "Do you want to request fire service assistance?",
+  };
+  const _qtSelectedSvcs = new Map();
+  document.querySelectorAll(".qt-svc-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const svc = btn.dataset.svc;
+      const ext = btn.dataset.ext;
+      if (_qtSelectedSvcs.has(svc)) {
+        _qtSelectedSvcs.delete(svc);
+        btn.style.outline = "";
+      } else {
+        _qtSelectedSvcs.set(svc, ext);
+        btn.style.outline = "3px solid #fff";
+      }
+      _qtPendingSvc = { svc: Array.from(_qtSelectedSvcs.keys()).join(" & "), ext };
+      if ($("qtSvcMultiConfirm")) {
+        $("qtSvcMultiConfirm").style.display = _qtSelectedSvcs.size > 0 ? "inline-block" : "none";
+        $("qtSvcMultiConfirm").textContent = `Confirm (${Array.from(_qtSelectedSvcs.keys()).join(" + ")})`;
+      }
+      if ($("qtLocPermStep")) $("qtLocPermStep").hidden = true;
+      if ($("qtLocManualStep")) $("qtLocManualStep").hidden = true;
+    };
+  });
+  if ($("qtSvcMultiConfirm")) {
+    $("qtSvcMultiConfirm").onclick = safe(async () => {
+      if (_qtSelectedSvcs.size === 0) return;
+      for (const ext of _qtSelectedSvcs.values()) {
+        await sendTurn({ dtmf: ext });
+      }
+      if ($("qtSvcConfirmStep")) $("qtSvcConfirmStep").hidden = true;
+      if ($("qtLocPermStep")) $("qtLocPermStep").hidden = false;
+    });
+  }
+  if ($("qtSvcNo")) {
+    $("qtSvcNo").onclick = () => {
+      _qtPendingSvc = null;
+      if ($("qtSvcConfirmStep")) $("qtSvcConfirmStep").hidden = true;
+    };
+  }
+  if ($("qtSvcYes")) {
+    $("qtSvcYes").onclick = safe(async () => {
+      if (!_qtPendingSvc) return;
+      await sendTurn({ dtmf: _qtPendingSvc.ext });
+      if ($("qtSvcConfirmStep")) $("qtSvcConfirmStep").hidden = true;
+      if ($("qtLocPermStep")) $("qtLocPermStep").hidden = false;
+    });
+  }
+  if ($("qtLocAllow")) {
+    $("qtLocAllow").onclick = safe(async () => {
+      if (!callId) return;
+      const g = await getGps(true);
+      if (g && g.gps) {
+        const locOut = await api(`/call/${callId}/location`, { gps: g.gps });
+        render(locOut);
+        if ($("qtLocPermStep")) $("qtLocPermStep").hidden = true;
+        const svcName = _qtPendingSvc ? (_qtPendingSvc.svc.charAt(0).toUpperCase() + _qtPendingSvc.svc.slice(1)) : "Emergency";
+        addMsg("sys", `${svcName} request has been recorded with your location (±${Math.round(g.gps.accuracy || 0)} m).`);
+        if ($("qtFollowupStep")) {
+          $("qtFollowupStep").innerHTML = `<div style="padding:10px;border-radius:8px;background:#064e3b;color:#d1fae5;font-weight:600">${svcName} request has been recorded with your location and is visible on the responder dashboard. For immediate real-world emergency assistance, call 112.</div>`;
+          $("qtFollowupStep").hidden = false;
+        }
+      } else {
+        if ($("qtLocManualStep")) $("qtLocManualStep").hidden = false;
+      }
+    });
+  }
+  if ($("qtLocManualBtn")) {
+    $("qtLocManualBtn").onclick = () => {
+      if ($("qtLocManualStep")) $("qtLocManualStep").hidden = false;
+    };
+  }
+  if ($("qtLocManualSave")) {
+    $("qtLocManualSave").onclick = safe(async () => {
+      if (!callId || !$("qtLocManualInput")) return;
+      const label = $("qtLocManualInput").value.trim();
+      if (!label) return;
+      const locOut = await api(`/call/${callId}/location`, { manual_label: label });
+      render(locOut);
+      $("qtLocManualInput").value = "";
+      if ($("qtLocManualStep")) $("qtLocManualStep").hidden = true;
+      if ($("qtLocPermStep")) $("qtLocPermStep").hidden = true;
+      const svcName = _qtPendingSvc ? (_qtPendingSvc.svc.charAt(0).toUpperCase() + _qtPendingSvc.svc.slice(1)) : "Emergency";
+      addMsg("sys", `${svcName} request has been recorded with location: ${label}`);
+      if ($("qtFollowupStep")) {
+        $("qtFollowupStep").innerHTML = `<div style="padding:10px;border-radius:8px;background:#064e3b;color:#d1fae5;font-weight:600">${svcName} request has been recorded with your location (${esc(label)}) and is visible on the responder dashboard. For immediate real-world emergency assistance, call 112.</div>`;
+        $("qtFollowupStep").hidden = false;
+      }
+    });
+  }
+  if ($("btnQuickTriageToggle")) {
+    $("btnQuickTriageToggle").onclick = () => {
+      const panel = $("quickTriagePanel");
+      const show = panel.hidden;
+      panel.hidden = !show;
+      if ($("chatTranscriptSlot")) $("chatTranscriptSlot").hidden = show;
+      const comp = document.querySelector(".composer");
+      if (comp) comp.hidden = show;
+      $("btnQuickTriageToggle").setAttribute("aria-selected", show ? "true" : "false");
+    };
+  }
+  if ($("btnQuickTriageClose")) {
+    $("btnQuickTriageClose").onclick = () => {
+      $("quickTriagePanel").hidden = true;
+      if ($("chatTranscriptSlot")) $("chatTranscriptSlot").hidden = false;
+      const comp = document.querySelector(".composer");
+      if (comp) comp.hidden = false;
+      if ($("btnQuickTriageToggle")) $("btnQuickTriageToggle").setAttribute("aria-selected", "false");
+    };
+  }
+  document.querySelectorAll(".qt-cat-btn").forEach((btn) => {
+    btn.onclick = safe(async () => {
+      _qtCat = btn.dataset.cat;
+      _qtIdx = 0;
+      await sendTurn({ text: btn.dataset.text });
+      _qtRenderFollowup();
+    });
+  });
+  if ($("qtAnsYes")) {
+    $("qtAnsYes").onclick = safe(async () => {
+      const item = (_qtFollowups[_qtCat] || [])[_qtIdx];
+      if (!item) return;
+      _qtIdx += 1;
+      await sendTurn({ text: item.yes });
+      _qtRenderFollowup();
+    });
+  }
+  if ($("qtAnsNo")) {
+    $("qtAnsNo").onclick = safe(async () => {
+      const item = (_qtFollowups[_qtCat] || [])[_qtIdx];
+      if (!item) return;
+      _qtIdx += 1;
+      await sendTurn({ text: item.no });
+      _qtRenderFollowup();
+    });
+  }
+  if ($("qtAnsSkip")) {
+    $("qtAnsSkip").onclick = () => {
+      _qtIdx += 1;
+      _qtRenderFollowup();
+    };
+  }
+  if ($("qtQuickHelp")) {
+    $("qtQuickHelp").onclick = safe(() => sendTurn({ text: "I need help quickly" }));
+  }
+  $("conf").oninput = () => ($("confVal").textContent = parseFloat($("conf").value).toFixed(2));
+
+  $("btnUseCurrentLoc").onclick = safe(async () => {
+    $("demoLoc").checked = false;
+    $("denyGps").checked = false;
+    if (!callId) {
+      await startCall({ deny: false });
+    }
+    await requestRealBrowserGpsAndFacilities();
+  });
+  $("btnRefreshLoc").onclick = safe(async () => {
+    if (!callId) return;
+    const g = await getGps(!$("demoLoc").checked);
+    const radiusKm = parseFloat($("facilityRadius").value || "10");
+    const out = await api(`/call/${callId}/location`, g.gps ? { gps: g.gps, refresh_facilities: !g.gps.is_demo, radius_km: radiusKm } : { denied: true });
+    render(out);
+    addMsg("sys", g.gps ? `Location refreshed (${g.gps.is_demo ? "Demo location" : "Real Browser GPS"} ±${Math.round(g.gps.accuracy)} m).` : "Location refresh failed / GPS denied.");
+  });
+  $("btnRefreshFacilities").onclick = safe(() => refreshNearbyFacilitiesOnly());
+  $("btnManualLoc").onclick = safe(async () => {
+    if (!callId) return;
+    const lbl = $("manualLocInput").value.trim();
+    if (!lbl) return;
+    $("manualLocInput").value = "";
+    const out = await api(`/call/${callId}/location`, { manual_label: lbl, refresh_facilities: true, radius_km: parseFloat($("facilityRadius").value || "10") });
+    render(out);
+    addMsg("sys", `Manual location updated: ${lbl}`);
+  });
+
+  $("btnExportMd").onclick = () => { if (callId) window.open(`${BASE}/incidents/${callId}/report?format=markdown`, "_blank"); };
+  $("btnExportJson").onclick = () => { if (callId) window.open(`${BASE}/incidents/${callId}/report?format=json`, "_blank"); };
+
+  api("/config").then((c) => {
+    cfg = c;
+    $("connDot").className = "dot ok"; $("connText").textContent = "Server connected";
+    const evonStr = c.evon ? `${c.evon.model} (${c.llm_fallback_enabled ? "on" : "rules-only"})` : (c.llm_fallback_enabled ? "on" : "off");
+    const ttsActive = c.tts.active_provider || c.tts.provider;
+    const sttActive = c.stt.active_provider || c.stt.provider;
+    $("sttStatus").textContent = sttActive === "gnani-prisma" ? "Speech input: Gnani Prisma" : "Speech input: browser (Gnani Prisma not enabled)";
+    $("sttStatus").title = c.stt.fallback_reason || "";
+    $("engineNote").textContent = `Active STT: ${sttActive}${c.stt.fallback_reason ? " [" + c.stt.fallback_reason + "]" : ""}. Active TTS: ${ttsActive}${c.tts.fallback_reason ? " [" + c.tts.fallback_reason + "]" : ""} (configured: ${c.tts.model || "Timbre"}, voice ${c.tts.voice}). LLM fallback: ${evonStr}. Safety wording: ${c.safety_wording ? c.safety_wording.version : "unknown"}.`;
+    if (ttsActive === "gnani-timbre") setVoiceProvider(`Gnani Timbre ${c.tts.model} (voice ${c.tts.voice})`, false);
+    else setVoiceProvider(`Gnani Timbre not enabled (${c.tts.fallback_reason || "not active"}); replies are shown as text`, true);
+    if (c.safety_wording && c.safety_wording.stale) {
+      $("staleWarn").hidden = false;
+      $("staleWarn").textContent = "⚠️ Server is running outdated safety wording (scripts.py changed on disk after start-up). Restart the Raksha server and reload this page.";
+    }
+  }).catch(() => { $("connDot").className = "dot bad"; $("connText").textContent = "Server unreachable"; });
+
+  // ---------------------------------------------------------------- location: explain, ask once, confirm
+  let pendingGps = null;
+  let locationPref = "ask";
+  try { locationPref = localStorage.getItem("raksha.locationPref") || "ask"; } catch (e) {}
+  function showLocPanel(which) {
+    ["locExplain", "locResult", "locManualForm"].forEach((id) => { $(id).hidden = (id !== which); });
+  }
+  function offerLocation() {
+    if (locationPref === "manual_only") {
+      showLocPanel("locManualForm");
+      addMsg("sys", "Location not shared. Type an address or landmark (your preference: never use GPS).");
+    } else {
+      showLocPanel("locExplain");
+      addMsg("sys", "Location not shared yet. You can share it once or type an address.");
+    }
+  }
+  let pendingAddress = null;
+  async function reverseGeocode(lat, lng) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 3500);
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`, {
+        signal: ctrl.signal,
+        headers: { "Accept": "application/json" },
+      });
+      clearTimeout(t);
+      if (!r.ok) return null;
+      const d = await r.json();
+      return d && d.display_name ? String(d.display_name).slice(0, 220) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  $("btnShareLoc").onclick = () => {
+    if (locationPref === "manual_only") {
+      showLocPanel("locManualForm");
+      $("locManualInput").focus();
+    } else {
+      requestRealBrowserGpsAndFacilities();
+    }
+  };
+  $("btnEnterLoc").onclick = () => { showLocPanel("locManualForm"); $("locManualInput").focus(); };
+  $("btnLocCancel").onclick = safe(async () => {
+    gpsPermissionDenied = true;
+    $("denyGps").checked = true;
+    showLocPanel("locManualForm");
+    $("locSummary").textContent = "GPS skipped. You can type a nearby address or landmark instead.";
+    if (callId) render(await api(`/call/${callId}/location`, { denied: true }));
+  });
+  $("btnLocReject").onclick = () => { pendingGps = null; pendingAddress = null; showLocPanel("locManualForm"); $("locManualInput").focus(); };
+  $("btnLocAllow").onclick = safe(async () => {
+    if (!navigator.geolocation) {
+      gpsPermissionDenied = true;
+      $("denyGps").checked = true;
+      $("locSummary").textContent = "This browser cannot share location. Type an address or landmark instead.";
+      showLocPanel("locManualForm");
+      return;
+    }
+    $("locSummary").textContent = "Waiting for your browser's permission…";
+    showLocPanel(null);
+    const g = await getGps(true);
+    if (!g.gps) {
+      if (g.reason === "denied") gpsPermissionDenied = true;
+      $("denyGps").checked = true;
+      $("locSummary").textContent = g.reason === "timeout"
+        ? "Location request timed out. Try again or type an address or landmark instead."
+        : "Location permission was denied or unavailable. Type an address or landmark instead.";
+      showLocPanel("locManualForm");
+      if (callId) render(await api(`/call/${callId}/location`, { denied: true }));
+      return;
+    }
+    pendingGps = g.gps;
+    if (callId) {
+      const out = await api(`/call/${callId}/location`, {
+        gps: pendingGps,
+        address: null,
+        refresh_facilities: true,
+        radius_km: parseFloat($("facilityRadius").value || "10"),
+      });
+      pendingGps = null;
+      pendingAddress = null;
+      render(out);
+      const reply = out.conversation_reply || out.next_utterance;
+      if (reply) addMsg("bot", reply);
+      document.querySelectorAll(".loc-consent-wrap").forEach((el) => el.remove());
+      return;
+    }
+    pendingAddress = await reverseGeocode(g.gps.lat, g.gps.lng);
+    const approxNote = g.gps.accuracy > 500 ? " (low accuracy — approximate only)" : "";
+    const addrPart = pendingAddress ? ` Address: ${pendingAddress}.` : "";
+    $("locResultText").textContent = `Your device reports ${g.gps.lat.toFixed(5)}, ${g.gps.lng.toFixed(5)} (accuracy ±${Math.round(g.gps.accuracy)} m${approxNote}, source: device GPS).${addrPart} Is this where you are?`;
+    showLocPanel("locResult");
+  });
+  $("btnLocConfirm").onclick = safe(async () => {
+    if (!pendingGps) return;
+    const gps = pendingGps;
+    const addr = pendingAddress;
+    if (!callId) await startCall({ mode: currentMode });
+    const out = await api(`/call/${callId}/location`, {
+      gps,
+      address: addr || null,
+      refresh_facilities: true,
+      radius_km: parseFloat($("facilityRadius").value || "10"),
+    });
+    pendingGps = null;
+    pendingAddress = null;
+    gpsPermissionDenied = false;
+    showLocPanel(null);
+    render(out);
+    addMsg("sys", `Location confirmed (device GPS, ±${Math.round(gps.accuracy)} m${addr ? " · " + addr : ""}).`);
+  });
+  $("locManualForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const label = $("locManualInput").value.trim();
+    if (!label) return;
+    safe(async () => {
+      if (!callId) await startCall({ mode: currentMode });
+      const radiusKm = parseFloat($("facilityRadius").value || "10");
+      const out = await api(`/call/${callId}/location`, {
+        manual_label: label,
+        refresh_facilities: true,
+        radius_km: radiusKm,
+      });
+      $("locManualInput").value = "";
+      showLocPanel(null);
+      render(out);
+      const disp = (out.location && out.location.display) || label;
+      addMsg("sys", `Location entered and updated: ${disp}`);
+    })();
+  });
+
+  // ---------------------------------------------------------------- optional account (never required for help)
+  let account = null, smsAvailable = false, otpPurpose = "signin", otpBody = null, resendTimer = null;
+  async function req(path, method, body) {
+    const r = await netFetch(BASE + path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    let data = {};
+    try { data = await r.json(); } catch (e) {}
+    return { ok: r.ok, status: r.status, data };
+  }
+  function errText(d) {
+    if (typeof d.detail === "string") return d.detail;
+    return Array.isArray(d.detail) ? "Please check the details you entered." : "Something went wrong. Please try again.";
+  }
+  function acctMsg(text, kind) { $("acctMsg").textContent = text || ""; $("acctMsg").className = "acct-msg" + (kind ? " " + kind : ""); }
+  function renderAccount() {
+    $("btnAccount").textContent = account ? account.name.split(" ")[0] : "Sign in";
+    $("acctGuest").hidden = !!account || !$("acctOtp").hidden;
+    $("acctProfile").hidden = !account;
+    $("smsNote").hidden = smsAvailable;
+    $("locPref").value = locationPref;
+    if (account) { $("profName").value = account.name; $("profPhone").textContent = account.phone; }
+  }
+  async function refreshAccount() {
+    try {
+      const r = await req("/auth/status", "GET");
+      if (!r.ok) return;
+      account = r.data.profile; smsAvailable = !!r.data.sms_otp_delivery;
+      if (account) locationPref = account.location_pref;
+      renderAccount();
+    } catch (e) {}
+  }
+  function openAccount() {
+    showView("account");
+    if (location.hash !== "#account") history.pushState(null, "", location.pathname + "#account");
+    renderAccount();
+  }
+  function startResendCountdown(seconds) {
+    clearInterval(resendTimer);
+    let left = seconds;
+    $("btnResend").disabled = true;
+    const tick = () => {
+      $("btnResend").textContent = left > 0 ? `Resend code (${left} s)` : "Resend code";
+      if (left-- <= 0) { clearInterval(resendTimer); $("btnResend").disabled = false; }
+    };
+    tick(); resendTimer = setInterval(tick, 1000);
+  }
+  async function requestCode(body) {
+    acctMsg("Sending…");
+    const r = await req("/auth/otp/request", "POST", body);
+    if (!r.ok) { acctMsg(errText(r.data), "err"); return false; }
+    otpBody = body; otpPurpose = body.purpose;
+    $("otpPhone").textContent = r.data.phone;
+    $("acctGuest").hidden = true; $("changePhoneForm").hidden = true; $("acctOtp").hidden = false;
+    $("otpCode").value = ""; $("otpCode").focus();
+    startResendCountdown(r.data.resend_after_s || 60);
+    acctMsg(`Code sent. It expires in ${Math.round((r.data.expires_in_s || 300) / 60)} minutes.`, "ok");
+    return true;
+  }
+  const digits10 = (v) => (v || "").replace(/\D/g, "").slice(-10);
+  $("btnAccount").onclick = openAccount;
+  $("btnAcctBack").onclick = () => setModeUI(currentMode);
+  $("btnGuest").onclick = () => setModeUI(currentMode);
+  $("signinForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = $("regName").value.trim(), phone = digits10($("regPhone").value);
+    if (name.length < 2) return acctMsg("Enter your full name.", "err");
+    if (!/^[6-9]\d{9}$/.test(phone)) return acctMsg("Enter a valid 10-digit Indian mobile number.", "err");
+    if (!$("regConsent").checked) return acctMsg("Please accept the privacy notice to register.", "err");
+    requestCode({ name, phone: "+91" + phone, consent: true, purpose: "signin" });
+  });
+  $("btnResend").onclick = () => { if (otpBody) requestCode(otpBody); };
+  $("btnOtpBack").onclick = () => { clearInterval(resendTimer); $("acctOtp").hidden = true; renderAccount(); acctMsg(""); };
+  $("otpForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = $("otpCode").value.trim();
+    if (!/^\d{6}$/.test(code)) return acctMsg("Enter the 6-digit code.", "err");
+    const r = await req("/auth/otp/verify", "POST", { phone: otpBody.phone, code, purpose: otpPurpose });
+    if (!r.ok) return acctMsg(errText(r.data), "err");
+    clearInterval(resendTimer);
+    account = r.data.profile; locationPref = account.location_pref;
+    $("acctOtp").hidden = true; renderAccount();
+    acctMsg(otpPurpose === "change_phone" ? "Mobile number changed and verified." : "Your number is verified. You are signed in.", "ok");
+  });
+  $("btnSaveProfile").onclick = async () => {
+    const r = await req("/profile", "PATCH", { name: $("profName").value.trim() });
+    if (!r.ok) return acctMsg(errText(r.data), "err");
+    account = r.data; renderAccount(); acctMsg("Profile saved.", "ok");
+  };
+  $("btnChangePhone").onclick = () => { $("changePhoneForm").hidden = !$("changePhoneForm").hidden; $("newPhone").focus(); };
+  $("changePhoneForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const phone = digits10($("newPhone").value);
+    if (!/^[6-9]\d{9}$/.test(phone)) return acctMsg("Enter a valid 10-digit Indian mobile number.", "err");
+    requestCode({ phone: "+91" + phone, purpose: "change_phone" });
+  });
+  $("locPref").onchange = async () => {
+    locationPref = $("locPref").value;
+    try { localStorage.setItem("raksha.locationPref", locationPref); } catch (e) {}
+    if (account) {
+      const r = await req("/profile", "PATCH", { location_pref: locationPref });
+      if (!r.ok) return acctMsg(errText(r.data), "err");
+      account = r.data;
+    }
+    acctMsg("Location preference saved.", "ok");
+  };
+  $("btnLogout").onclick = async () => {
+    await req("/auth/logout", "POST", {});
+    account = null; renderAccount(); acctMsg("You are logged out. Raksha still works as a guest.", "ok");
+  };
+  $("btnDeleteAccount").onclick = async () => {
+    if (!confirm("Delete your Raksha account? Your name, verified number and preferences will be removed from the server.")) return;
+    const r = await req("/profile", "DELETE", { confirm: "DELETE" });
+    if (!r.ok) return acctMsg(errText(r.data), "err");
+    account = null; renderAccount(); acctMsg("Your account has been deleted.", "ok");
+  };
+
+  // ---------------------------------------------------------------- installable app (PWA)
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {
+    navigator.serviceWorker.register("/raksha/sw.js", { scope: "/raksha/" }).catch(() => {});
+  }
+  let installEvent = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; $("btnInstall").hidden = false; });
+  window.addEventListener("appinstalled", () => { installEvent = null; $("btnInstall").hidden = true; });
+  $("btnInstall").onclick = async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    try { await installEvent.userChoice; } catch (e) {}
+    installEvent = null; $("btnInstall").hidden = true;
+  };
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  const iOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (iOS && !standalone) $("iosInstallHint").hidden = false;
+  const updateOnline = () => { $("offlineBanner").hidden = navigator.onLine; };
+  window.addEventListener("online", updateOnline);
+  window.addEventListener("offline", updateOnline);
+  updateOnline();
+  refreshAccount();
+
+  drawMap(null);
+  setLive(false);
+  if (location.hash === "#chat") setModeUI("text");
+  else if (location.hash === "#account") openAccount();
+  if (!callId && document.body.dataset.view !== "account") {
+    safe(() => startCall({ mode: currentMode, silentSpeak: true }))();
+  }
+})();
+</script>
+<footer id="buildStampFooter" style="text-align:center;font-size:11px;color:#64748b;padding:8px 12px;border-top:1px solid #1e293b;margin-top:8px;">
+  Raksha v2.1.0 · Build a715fca
+</footer>
+<script>
+fetch("/api/debug/version").then(r=>r.json()).then(d=>{const el=document.getElementById("buildStampFooter");if(el&&d.build)el.textContent="Raksha "+d.build+" · started "+d.started_at;}).catch(()=>{});
+</script>
+</body>
+</html>

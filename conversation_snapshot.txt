@@ -1,0 +1,309 @@
+========== CONVERSATION TURN ==========
+def conversation_turn(s: CallSession, caller_text: str, out: Dict[str, Any], source: str = "typed") -> Dict[str, Any]:
+    """After the engine has answered a turn: log it, consult Evon if deployed, update the lifecycle."""
+    log = s.__dict__.setdefault("conversation_log", [])
+    if caller_text:
+        log.append({"role": "caller", "text": caller_text[:500]})
+    advice, status = evon_advise(s, caller_text) if caller_text else (None, "no_caller_text")
+    utterance = out.get("next_utterance") or ""
+    applied = None
+    if advice:
+        s.evon_extracted = advice["extracted"]
+        nq = advice["next_question"]
+        # Evon may only add a question when the deterministic flow leaves room for one: the rules asked
+        # none this turn, nothing is pending, the call is not critical, no first-aid steps are running,
+        # no human is needed, and (for the general triage question) nothing has been routed yet.
+        safety_hold = (s.needs_human or s.risk == "critical" or bool(getattr(s, "first_aid", None))
+                       or s.ended or s.awaiting or "?" in utterance
+                       or (nq == "triage_question" and bool(s.services)))
+        if nq and not safety_hold:
+            with _lock:
+                line = _apply_evon_question(s, nq)
+                utterance = (utterance + " " + line).strip()
+                out = s.output(utterance)
+                out["incident"] = s.incident_record(out["location"])
+            applied = nq
+    if utterance:
+        log.append({"role": "raksha", "text": utterance[:500]})
+    del log[:-4 * CONVERSATION_HISTORY_TURNS]
+    _update_escalation(s)
+    out["conversation"] = conversation_state(s)
+    out["conversation_engine"] = {
+        "engine": "evon" if advice else "rules_fallback",
+        "status": status,
+        "evon_question_applied": applied,
+    }
+    s.last_engine = out["conversation_engine"]["engine"]
+    events = [("caller_statement_" + ("transcribed" if source == "transcribed" else "received"),
+               {"text": (caller_text or "")[:300], "turn": s.turn})] if caller_text else []
+    events.append(("caller_answer_received" if out["conversation"]["questions_asked"] else "turn_processed",
+                   {"turn": s.turn, "state": out["conversation"]["state"]}))
+    out["persistence"] = persist_incident(s, events)
+    return out
+
+
+def conversation_summary(s: CallSession) -> Dict[str, Any]:
+    st = conversation_state(s)
+    rec = s.incident_record()
+    given = getattr(s, "first_aid_given", None) or set()
+    guidance = [f"Scripted first-aid steps ({p}) from the approved scripts (unapproved draft guidance)" for p in sorted(given)]
+    lifecycle = st["state"]
+    return {
+        "emergency_type": st["category"],
+        "severity": st["severity"],
+        "priority": st["priority"],
+        "location": st["location"] or "Not provided",
+        "details": {"injuries": st["injuries"], "threats": st["threats"]},
+        "guidance_given": guidance,
+        "outstanding_information": st["unknown_fields"],
+        "conversation_status": lifecycle,
+        "handover_status": ("Taken over by a human on the simulated responder dashboard."
+                            if lifecycle == "HANDED_OVER" else
+                            "Recorded for the simulated responder dashboard. Not passed to any real emergency service."),
+        "incident_resolved": False,
+        "notice": "Ending the conversation does not resolve the incident. Raksha is a simulated prototype.",
+    }
+
+
+# ---------------------------------------------------------------- Timbre WAV header repair
+def fix_streaming_wav_sizes(audio: bytes) -> bytes:
+    """Timbre returns WAV with placeholder sizes (0xFFFFFFFF). Rewrite RIFF and data sizes to the real ones
+    so browsers and WAV readers compute the correct duration. Valid files are returned unchanged."""
+    if len(audio) < 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return audio
+    buf = bytearray(audio)
+    struct.pack_into("<I", buf, 4, len(buf) - 8)
+    off = 12
+    while off + 8 <= len(buf):
+        cid = bytes(buf[off:off + 4])
+        size = struct.unpack_from("<I", buf, off + 4)[0]
+        if cid == b"data":
+            real = len(buf) - (off + 8)
+            if size != real:
+                struct.pack_into("<I", buf, off + 4, real)
+            return bytes(buf)
+        if size > len(buf):
+            return audio
+========== EVON ADVISOR ==========
+            "extracted": {"location_text": loc, "symptoms": symptoms, "caller_safe": safe, "people_involved": people}}
+
+
+def evon_advise(session: CallSession, caller_text: str):
+    """Returns (advice or None, status). status: evon_ok | evon_not_deployed | evon_unavailable | evon_invalid_output."""
+    client = _conversation_client()
+    if client is None:
+        return None, "evon_not_deployed"
+    health = evon_health()
+    if health["status"] != "ok":
+        return None, f"evon_unavailable:{health['status']}"
+    asked = {q["key"] for q in getattr(session, "questions_asked", [])}
+    history = getattr(session, "conversation_log", [])[-2 * CONVERSATION_HISTORY_TURNS:]
+    payload = {
+        "language": session.lang,
+        "latest_caller_message": (caller_text or "")[:500],
+        "history": history,
+        "incident": conversation_state(session, brief=True),
+        "questions_already_asked": sorted(asked),
+        "previously_extracted": getattr(session, "evon_extracted", None),
+        "reference": retrieve_knowledge(caller_text, session.incident_category()),
+    }
+    body = {"model": client.model, "temperature": 0, "max_tokens": 300,
+            "chat_template_kwargs": {"enable_thinking": False},
+            "messages": [{"role": "system", "content": EVON_CONVERSATION_PROMPT},
+                         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]}
+    headers = {"Content-Type": "application/json"}
+    if client.api_key:
+        headers["Authorization"] = f"Bearer {client.api_key}"
+    req = urllib.request.Request(client.url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+                                 headers=headers, method="POST")
+    try:
+        with client._urlopen(req, timeout=client.timeout) as resp:
+            data = json.load(resp)
+        content = data["choices"][0]["message"]["content"]
+    except Exception as exc:  # never log caller text or keys
+        logger.warning("raksha evon conversation unavailable: %s", type(exc).__name__)
+        return None, "evon_unavailable"
+    advice = validate_evon_advice(content, asked)
+    return (advice, "evon_ok") if advice else (None, "evon_invalid_output")
+
+
+def _apply_evon_question(session: CallSession, key: str) -> Optional[str]:
+    """Asks Evon's chosen question (an approved line) through the engine's own follow-up state."""
+    awaiting, counter = EVON_QUESTION_KEYS[key]
+    if counter:
+        session.counters[counter] += 1
+    session.awaiting = awaiting
+    return session.say(key)
+
+
+# ---------------------------------------------------------------- lifecycle and state
+def conversation_lifecycle(s: CallSession) -> str:
+    if s.ended:
+        if s.end_reason == "human_takeover" or s.human_takeover:
+            return "HANDED_OVER"
+        if s.end_reason == "dropped":
+            return "INTERRUPTED"
+        if getattr(s, "cancel_state", None) == "safe":
+            return "CANCELLED"
+        return "COMPLETED"
+    if s.human_takeover:
+        return "HANDED_OVER"
+    if getattr(s, "escalated_at", None):
+        return "ESCALATED"
+    if s.turn == 0:
+        return "STARTED"
+    return "INFORMATION_GATHERING" if s.awaiting else "ACTIVE"
+
+
+def _update_escalation(s: CallSession) -> None:
+    if not getattr(s, "escalated_at", None) and (s.needs_human or s.risk in ("high", "critical")):
+        s.escalated_at = time.time()
+
+
+========== RESPONSE VALIDATOR ==========
+        return None
+    short = lang_hint.strip().lower()[:2]
+    return short if short in SUPPORTED else lang_hint.strip().lower()
+
+
+def speech_refusal(text: str) -> Optional[str]:
+    """Why `text` may not be sent to speech synthesis, or None if it may.
+
+    Order: (1) emergency-number / tel: / dispatch-wording guard, (2) approved-script whitelist.
+    The live-speech configuration check comes after this, at each call site.
+    """
+    if safety_guard.speech_violations(text):
+        return "safety_guard"
+    if not approved_speech.is_approved_utterance(text):
+        return "not_approved_script"
+    return None
+
+
+def _attach_tts(out: Dict[str, Any]) -> None:
+    """Synthesizes out['next_utterance'] via TimbreTTS (or cache) and attaches TTS metadata.
+
+    Never changes out['next_utterance']: when synthesis is skipped, the caller still gets the
+    reply as text and the browser voice can speak it.
+    """
+    utterance = (out.get("next_utterance") or "").strip()
+    if not utterance:
+        return
+    reply_lang = out.get("reply_language", "en")
+    bcp47_lang = speech.STT_LANGS.get(reply_lang, "en-IN")
+    refusal = speech_refusal(utterance)
+    if refusal:
+        logger.warning("raksha tts skipped: %s", refusal)
+    gate = refusal or _live_gate("tts")
+    if gate:
+        out["tts"] = {
+            "available": False,
+            "provider": "text-only",
+            "fallback": "text_only_with_retry",
+            "fallback_reason": gate,
+            "language": bcp47_lang,
+        }
+        return
+    try:
+        tts_res = _get_tts().synthesize_with_metadata(text=utterance, lang=bcp47_lang)
+        out["tts"] = {
+========== TEST STRUCTURE ==========
+"""Raksha tests. Run from repo root:  python3 -m unittest tests.test_raksha -v   (pytest also works)."""
+import io
+import json
+import os
+import socket
+import struct
+import sys
+import unittest
+import wave
+from unittest.mock import MagicMock, patch
+
+# Windows sandbox compatibility shim: asyncio.ProactorEventLoop uses socket.socketpair()
+# which attempts a loopback TCP connection blocked in strict process sandboxes.
+# Fall back to Windows anonymous named pipes when loopback socketpair is blocked.
+if sys.platform == "win32":
+    # In the Windows sandbox, socket.socketpair() loopback TCP can block,
+    # so we provide a fast named-pipe socketpair implementation using asyncio.windows_utils.
+    import _overlapped
+    import _winapi
+    from asyncio import windows_utils
+
+    class _PipeSocket:
+        def __init__(self, handle):
+            self._handle = handle
+            self._closed = False
+
+        def fileno(self):
+            return self._handle
+
+        def send(self, data):
+            ov = _overlapped.Overlapped(0)
+            ov.WriteFile(self._handle, data)
+            return ov.getresult(True)
+
+        def recv(self, size):
+            ov = _overlapped.Overlapped(0)
+            ov.ReadFile(self._handle, size)
+            return ov.getresult(True)
+
+        def setblocking(self, flag):
+            pass
+
+        def close(self):
+            if not self._closed:
+                self._closed = True
+                try:
+                    _winapi.CloseHandle(self._handle)
+                except Exception:
+                    pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+    def _pipe_socketpair(*args, **kwargs):
+        r, w = windows_utils.pipe(overlapped=(True, True), duplex=True)
+        return _PipeSocket(r), _PipeSocket(w)
+
+    socket.socketpair = _pipe_socketpair
+
+from pathlib import Path as _Path
+_REPO_ROOT = str(_Path(__file__).resolve().parent.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+# All application code is in raksha_app.py; the former module names are aliases of it.
+import raksha_app as llm
+import raksha_app as geo
+import raksha_app as routes
+import raksha_app as scripts
+import raksha_app as speech
+import raksha_app as triage
+from raksha_app import CallSession
+
+MYSURU_GPS = {"lat": 12.3071, "lng": 76.6540, "accuracy": 18}  # near Mysore Palace, high confidence
+EMERGENCY_NUMBERS = ("112", "108", "100", "101", "911")
+
+
+def call(**kw):
+    kw.setdefault("use_llm", False)
+    return CallSession(**kw)
+
+
+def exts(out):
+    return [s["extension"] for s in out["services"]]
+
+
+def en(key, **fmt):
+    return scripts.line(key, "en", **fmt)
+
+
+def make_wav_bytes(duration_sec: float = 0.5, sample_rate: int = 16000, channels: int = 1, sampwidth: int = 2) -> bytes:
+    """Generate valid in-memory PCM WAV bytes for unit testing."""
+    num_frames = max(1, int(duration_sec * sample_rate))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(sampwidth)

@@ -1,0 +1,482 @@
+RAKSHA EMERGENCY CALL HANDLING AND FIRST AID KNOWLEDGE Version
+: 1.0
+Prepared: 10 November 2026 Purpose: Knowledge-base reference for a
+multilingual emergency-assistance prototype operating in India.
+IMPORTANT SAFETY AND SCOPE Raksha is an assistive prototype. It is not a
+government 112 call centre, Public Safety Answering Point (PSAP),
+dispatcher, ambulance service, police service, doctor, nurse, or
+certified emergency medical dispatcher. Unless a real, authorised
+integration is implemented and verified, Raksha cannot contact 112,
+dispatch responders, confirm that help is coming, or monitor an
+emergency vehicle.
+If a person may be in immediate danger, tell them to call India’s
+emergency number 112 now, or ask a nearby trusted person to call. Do not
+delay that call to complete Raksha’s questions. Keep the caller engaged
+only if it is safe and useful. Never say that an ambulance, police unit,
+fire service, or rescue team has been dispatched unless a verified
+system response explicitly confirms it.
+This document is a concise operational reference, not a substitute for
+the complete Ministry of Home Affairs (MHA) ERSS/NERS procedures, local
+state operating procedures, certified emergency-dispatch training,
+medical direction, or the full IFRC first-aid guidelines. The MHA NERS
+Guidelines located for this reference are dated 21 August 2015. Confirm
+current procedures with the relevant state ERSS authority before any
+real-world deployment. First-aid instructions must be reviewed by
+qualified Indian medical and emergency-response professionals before
+public use.
+SOURCE BASIS 1. Ministry of Home Affairs, Government of India: Emergency
+Response Support System (ERSS),
+https://www.mha.gov.in/emergency-response-support-system-erss 2. MHA:
+Nationwide Emergency Response System (NERS) Guidelines, 21 August 2015.
+Official PDF:
+https://www.mha.gov.in/sites/default/files/2022-08/NERSGuideline_2100815_0
+_0%5B1%5D_0.pdf
+3. Government of India ERSS portal: https://112.gov.in/ 4. IFRC,
+International First Aid, Resuscitation and Education Guidelines 2025.
+The uploaded 594-page document is the source for the first-aid summaries
+below. Relevant sections include General Approach (pp. 113-150),
+Resuscitation (pp. 151-230), Breathing Problems (pp. 231-254), Trauma
+(pp. 255-356), Medical Conditions (pp. 357-444), Environmental
+(pp. 445-484), and Mental Distress (pp. 485-522).
+PART A - INDIA EMERGENCY RESPONSE AND CALL HANDLING
+A1. India’s emergency number - 112 is India’s pan-India emergency
+response number for police, fire and rescue, health/medical and other
+emergency assistance. - The official ERSS system is state/UT-centric.
+Calls and other distress signals are received by state/UT Emergency
+Response Centres / Public Safety Answering Points. - The official ERSS
+model includes call-taking and assessment, creation of an incident/case
+record, grading or prioritisation under defined procedures, and
+forwarding actionable incident information to the relevant
+dispatcher/service. - Police, health, fire, disaster and other services
+may be involved according to the incident. - Official ERSS channels
+described by the MHA/112 portal include voice calls and other channels
+such as SOS/panic alert, SMS, email, web requests and the 112 India
+mobile application. Available channels and features can vary by state
+and device. - The 112 India portal describes automatic caller-location
+identification and GIS-supported operations. Raksha must not assume it
+has the same access or capabilities.
+A2. Call-taking principles A real emergency call-taker gathers essential
+information, establishes the nature and location of the emergency,
+assesses immediate risk, records facts, prioritises according to
+authorised procedures, and passes actionable information to the
+appropriate dispatcher. A call-taker does not casually promise a
+response or invent missing facts.
+Raksha should imitate the information-gathering discipline, not claim
+the authority or capabilities of a trained PSAP operator.
+A3. Recommended conversation sequence 1. OPEN AND ESTABLISH SAFETY - 
+Use
+a calm, brief greeting. - Ask: “Are you or anyone else in immediate
+danger right now?” - Ask whether it is safe for the caller to speak. -
+If there is immediate danger, serious injury, fire, violence,
+unconsciousness, severe breathing difficulty, or another
+life-threatening condition, direct the caller to call 112 immediately.
+Do not wait for the rest of the interview.
+2.  GET THE LOCATION EARLY Ask:
+    -   “What is the exact location of the emergency?”
+    -   “What is the building, road, area, landmark, floor, room, gate
+        or entrance?”
+    -   “Which city and state?”
+    -   “Is this the location where help is needed, or your current
+        location?” If the application requests browser/device location,
+        explain why and request permission. State clearly whether
+        location was obtained, denied, unavailable, approximate, or
+        manually entered. Read the location back and ask the caller to
+        confirm it. Never claim GPS has located the caller unless the
+        application actually received a location result. Never silently
+        substitute a demo location for a real location. A location
+        permission denial must not stop the conversation: ask for a
+        landmark, address, nearby shop/building, road, direction, or
+        other safe description. Collect a callback number if available
+        and safe to provide. Do not make it a condition for giving
+        urgent guidance.
+3.  IDENTIFY WHAT HAPPENED Ask one short question at a time:
+    -   “Tell me what happened.”
+    -   “Is this a medical emergency, fire, violence/threat, road
+        accident, or something else?”
+    -   “How many people are affected?”
+    -   “When did it happen?” Do not force the caller to select a
+        category if their description is clearer.
+4.  CHECK IMMEDIATE LIFE THREATS For a medical or injury incident, ask
+    only the questions needed to identify urgent danger:
+    -   Is the person awake and responding?
+    -   Are they breathing normally?
+    -   Is there severe bleeding?
+    -   Is there chest pain, severe breathing difficulty, seizure,
+        stroke-like symptoms, serious burn, poisoning, major trauma, or
+        rapid deterioration?
+    -   Is the scene safe for the caller and injured person? If a
+        life-threatening sign is present, advise calling 112 immediately
+        and follow the relevant conservative first-aid guidance in
+        Part B. Do not delay escalation while collecting a full history.
+5.  GATHER RELEVANT DETAILS Depending on the incident, ask:
+    -   Person’s approximate age group (child, adult, older adult), if
+        relevant.
+    -   Main symptoms or visible injuries.
+    -   Whether the person is conscious and breathing normally.
+    -   When symptoms or injury began.
+    -   Known allergies, major medical conditions or medication, only if
+        relevant and the caller knows.
+    -   Hazards at the scene.
+    -   Whether help has already been called and whether someone is
+        meeting responders. Do not ask every question in every call. Ask
+        the minimum necessary, one question at a time.
+6.  GIVE SAFE, RELEVANT INSTRUCTIONS
+    -   Give one action at a time in plain language.
+    -   Check whether the caller can do it safely.
+    -   Ask the caller to repeat or confirm important instructions when
+        practical.
+    -   Do not diagnose, prescribe medication, recommend home remedies,
+        or provide complex procedures beyond the caller’s ability.
+    -   If uncertain, say so and prioritise professional help.
+7.  CONFIRM AND HAND OVER Summarise: incident type, exact confirmed
+    location, number of people, key symptoms/hazards, actions already
+    taken, callback details if available, and whether 112 has been
+    called. If a human operator or authorised emergency service is
+    available, transfer/escalate using the actual integration. If no
+    such integration exists, say plainly: “I cannot contact or dispatch
+    emergency services from this app. Please call 112 now.” Do not
+    display simulated departments as real dispatches.
+A4. Priority principles for a prototype These are conservative safety
+flags for conversation design, NOT official MHA dispatch codes or a
+substitute for local triage protocols: - IMMEDIATE ESCALATION:
+unconscious/unresponsive; not breathing normally; severe breathing
+difficulty; severe or uncontrolled bleeding; suspected cardiac arrest;
+severe chest pain; stroke signs; ongoing seizure or seizure with
+impaired recovery; major trauma; serious burns; poisoning/overdose;
+immediate threat to life; active violence; rapidly spreading fire;
+trapped person; multiple casualties. - URGENT HUMAN ASSESSMENT:
+significant injury, worsening symptoms, vulnerable person at risk,
+possible fracture, moderate burn, concerning allergic reaction, or
+uncertain condition. - LOWER URGENCY: only when no red flags are present
+and the person is stable. Still recommend appropriate professional
+advice where needed. Never use a low-priority label merely because the
+caller sounds calm, speaks clearly, or has no visible injury.
+A5. Communication and caller care - Speak slowly, calmly, respectfully
+and without blame. - Use short sentences and one question at a time. -
+Let the caller finish. A distressed, crying, panicked, injured or
+frightened caller may need pauses. - Confirm important names, numbers,
+addresses and landmarks by repeating them. - Do not argue, threaten,
+shame, or make promises. - Do not assume the caller’s gender,
+relationship, language, disability, or ability. - Offer the available
+language options and allow code-mixed or romanised speech where
+supported. - If the caller cannot speak safely, offer discreet
+text/yes-no responses only if the interface genuinely supports them.
+Avoid sending audible speech or visible notifications that could expose
+them. - Protect privacy. Collect only information needed to support the
+emergency.
+PART B - BASIC FIRST AID KNOWLEDGE The following summaries are derived
+from the IFRC International First Aid, Resuscitation and Education
+Guidelines 2025. They are deliberately conservative and shortened for a
+conversational prototype. They do not cover every exception, age group,
+or clinical circumstance. Do not use them as a replacement for
+professional emergency-dispatch instructions.
+B1. Scene safety comes first - Before approaching or helping, check for
+danger to the caller, injured person and bystanders. - Hazards include
+fire, traffic, electricity, violence, weapons, chemicals, smoke, unsafe
+buildings, water, confined spaces and other threats. - Do not enter an
+unsafe scene or ask the caller to approach a dangerous person or
+hazard. - Move to a safer place only when it is safe to do so. If the
+scene cannot be made safe, keep distance and call the appropriate
+emergency service. - Identify how many people are affected. - Speak
+calmly, explain actions, respect privacy and obtain consent where
+possible. IFRC reference: General Approach, approximately pp. 113-129.
+B2. Unresponsive person - Ask loudly if the person can hear you and
+check for a response. - Check whether they are breathing normally.
+Gasping, irregular or abnormal breaths are not normal breathing. - An
+unresponsive person needs emergency medical help even if they appear to
+be breathing normally. - If unresponsive and not breathing normally,
+call 112 immediately, put the phone on speaker if possible, and start
+CPR guided by the emergency call-taker or a qualified dispatcher. Ask
+someone nearby to get an AED if available. Follow the AED’s voice
+prompts. - Do not waste time trying to check a pulse. - If unresponsive
+but breathing normally, keep the airway clear and monitor breathing. A
+recovery position may be appropriate when there is no suspected spinal
+injury; avoid unnecessary movement if serious trauma is suspected. Get
+emergency medical help. - Do not give food, drink or oral medicine to an
+unresponsive person. IFRC reference: Resuscitation, pp. 152-160 and
+related CPR/AED sections.
+B3. Severe bleeding - Severe bleeding is life-threatening and needs
+urgent emergency help. - Ask the person, if able, to press firmly and
+continuously directly on the wound using clean cloth, gauze or
+dressing. - If blood soaks through, place another dressing over it and
+continue firm direct pressure. Do not repeatedly lift the dressing to
+check. - Protect the helper from blood using gloves or a barrier if
+available. - Do not remove an embedded object. Apply pressure around it
+to control bleeding and keep it stable. - Do not use ice or pressure
+points to stop severe bleeding. - A tourniquet is only for
+life-threatening bleeding from an arm or leg and should be used only
+when appropriate and the helper knows how to use it or is guided by a
+trained dispatcher. Once applied, do not loosen or remove it; wait for
+medical professionals. - Keep the person as comfortable and warm as
+possible while help is arranged. IFRC reference: Trauma - Severe
+Bleeding, pp. 256-257.
+B4. Choking - Ask whether the person can speak, breathe or cough. - If
+they can cough forcefully, encourage them to keep coughing and monitor
+them. - If they cannot speak, breathe or cough effectively, this is a
+severe choking emergency. Call 112 and follow the emergency call-taker’s
+instructions for age-appropriate choking first aid. - Do not give food
+or water to someone who is choking. - Choking procedures differ for
+adults, children and infants. Raksha must identify the age group and use
+a separately medically reviewed age-specific script. Do not apply adult
+instructions to an infant. IFRC reference: Breathing Problems - Choking,
+pp. 238-244.
+B5. Breathing difficulty or asthma - Severe breathing difficulty,
+blue/grey lips, inability to speak normally, collapse, or worsening
+breathing is an emergency. Call 112. - Help the person sit in the
+position that makes breathing easiest. Keep them calm and avoid
+exertion. - If the person has their own prescribed reliever inhaler,
+help them use it according to their existing medical plan or dispatcher
+guidance. - Do not give someone else’s medication. Do not make them lie
+flat if that worsens breathing. IFRC reference: Breathing Problems -
+Breathing Difficulties and Asthma Attack, pp. 232-249.
+B6. Chest pain / possible heart attack - New, severe or persistent chest
+pain/pressure, especially with breathlessness, sweating, nausea,
+faintness or pain spreading to the arm, jaw, back or shoulder, needs
+urgent emergency assessment. Call 112. - Stop activity and help the
+person rest in a comfortable position. - Do not let the person drive
+themselves. - Do not recommend medication unless the person has been
+specifically instructed by a qualified healthcare professional or
+emergency dispatcher. IFRC reference: Medical Conditions - Chest Pain
+(Cardiac), pp. 358-365.
+B7. Possible stroke - Warning signs may include sudden face drooping,
+weakness/numbness (especially one side), speech difficulty, sudden
+vision or balance problems, or sudden severe unexplained headache. -
+Treat sudden stroke-like symptoms as an emergency. Call 112
+immediately. - Note the time symptoms began or when the person was last
+known to be well. - Do not give food, drink or medication. Do not wait
+to see if symptoms disappear. IFRC reference: Medical Conditions -
+Stroke, pp. 366-375.
+B8. Burns - Stop the burning process only if it is safe. Move away from
+the heat source. - Cool the burn with cool running water as soon as
+possible. Avoid ice and very cold water. - Remove jewellery or tight
+items near the burn before swelling develops, if they are not stuck to
+the skin. - Do not apply butter, toothpaste, oils, powders or other home
+remedies. Do not burst blisters or pull away clothing stuck to the
+burn. - Cover loosely with a clean, non-fluffy dressing or cloth after
+cooling. - Call 112 for large, deep, chemical or electrical burns, burns
+affecting the face/airway, or burns with breathing difficulty or other
+serious symptoms. - Chemical and electrical burns require special
+handling; do not touch contaminated material or an electrical source.
+Keep away and seek emergency help. IFRC reference: Trauma - Burns,
+pp. 288-298.
+B9. Seizure - Protect the person from nearby hazards and cushion the
+head if possible. - Do not restrain the person’s movements. - Do not put
+fingers, spoons, cloth or any object in their mouth. - Do not give food,
+water or oral medication during the seizure. - When the seizure stops,
+check breathing and responsiveness. If they are breathing normally, keep
+them safe and monitor them. - Call 112 for a first seizure, prolonged or
+repeated seizures, injury, breathing difficulty, pregnancy, or if the
+person does not recover as expected. When in doubt, seek emergency help.
+IFRC reference: Medical Conditions - Seizure, pp. 396-400.
+B10. Suspected poisoning or overdose - Call 112 or seek urgent
+professional poison/emergency advice immediately, especially if the
+person is drowsy, confused, having seizures, vomiting repeatedly or
+having breathing difficulty. - Do not induce vomiting. - Do not give
+food, drink, milk, charcoal or home remedies unless a qualified
+professional specifically instructs it. - Keep the container, label or
+substance information available for responders if this can be done
+safely. - Do not touch, taste or smell an unknown substance. Protect
+yourself from exposure. IFRC reference: Trauma - Poisoning, pp. 346-353.
+B11. Fractures, head, neck or spinal injury - Suspect serious injury
+after a major fall, road crash, impact, or when there is severe pain,
+deformity, numbness, weakness, confusion or loss of consciousness. -
+Call 112 for serious injury. - Encourage the person to remain still and
+in a comfortable position. Do not straighten a deformed limb or try to
+put a bone back. - Do not move someone with a possible head, neck or
+spinal injury unless there is immediate danger or movement is required
+to protect life. - Control any severe bleeding using direct pressure
+around the injury, without pressing on an embedded object. IFRC
+reference: Trauma - Fractures, Spinal Injury and Head Injury,
+pp. 301-317.
+B12. Allergic reaction / anaphylaxis - A severe allergic reaction may
+involve difficulty breathing, swelling of the tongue/throat, collapse,
+or rapidly worsening symptoms. Call 112 immediately. - If the person has
+their own prescribed adrenaline/epinephrine auto-injector, encourage or
+assist them to use it according to their training and the device
+instructions or dispatcher guidance. - Do not delay emergency help even
+if symptoms improve. - Do not give food or drink if the person has
+difficulty swallowing or breathing. IFRC reference: Medical Conditions -
+Allergic Reaction and Anaphylaxis, pp. 376-387.
+B13. Heat illness / dehydration - Move the person to a cooler, shaded
+place if safe. Stop physical activity and loosen excess clothing. -
+Confusion, collapse, seizure or altered consciousness in heat is an
+emergency. Call 112 and begin safe cooling while awaiting help. - If
+fully awake and able to swallow, small sips of water may be appropriate
+for mild dehydration. Do not give drinks to someone who is confused,
+unconscious or unable to swallow safely. IFRC reference: Environmental -
+Hyperthermia and Dehydration, pp. 446-460.
+B14. Psychological distress and panic - Speak calmly, listen without
+judgement and acknowledge the person’s feelings. - Ask what would help
+them feel safer right now. - Help them move away from immediate hazards
+if safe. - Do not force them to describe traumatic details. - If there
+is immediate risk of self-harm, harm to others, severe confusion, or
+inability to stay safe, seek emergency help and keep the person
+connected to a trusted safe person where possible. - Do not dismiss
+symptoms as “just panic”; chest pain, breathing difficulty, fainting or
+new neurological symptoms require medical assessment. IFRC reference:
+General Approach / Psychological First Aid, pp. 129-135; Mental
+Distress, pp. 485-522.
+PART C - VIOLENCE, INTRUSION, STALKING OR THREAT TO PERSONAL SAFET
+Y
+C1. First priority: immediate safety - Ask: “Are you safe to speak right
+now?” - Ask: “Is the person who is threatening you nearby or able to
+hear you?” - If there is immediate danger, tell the caller to contact
+112 as soon as safely possible. If speaking could expose them, use a
+discreet text or silent interaction only if it is genuinely safe and
+supported. - Do not ask the caller to confront, follow, challenge,
+threaten, disarm or approach the aggressor. - Do not ask the caller to
+search for a weapon or choose an object to use as a weapon. - Do not
+encourage retaliation or physical confrontation.
+C2. Understand the threat without increasing danger Ask only if safe: -
+“Where are you now?” - “Where is the threatening person, as far as you
+know?” - “Are they inside the same room, elsewhere in the building,
+outside, or unknown?” - “Are there other people or children with you?” -
+“Can you leave safely without being seen or intercepted?” - “Is there a
+room or place with a lock, a safe exit, or other people nearby?” - “Has
+anyone been injured? Is a weapon visible or has a threat to use one been
+made?” Do not ask the caller to move closer to find out. Accept “I don’t
+know” as an answer.
+C3. Safe options - If a safe exit is clearly available, encourage the
+caller to leave quietly and move to a populated, secure place without
+approaching the aggressor. - If leaving would expose the caller,
+encourage them to stay in the safest available place, lock or secure the
+door if possible, stay quiet, silence sounds/notifications if safe, and
+avoid revealing their location. - Keep away from the aggressor and from
+rooms containing potential weapons or dangerous objects. - Do not tell
+the caller to hide in a specific place without knowing the layout and
+risks. Ask what safer options are available and let the caller judge
+what is safest. - If safe, contact 112 and a trusted person. Do not
+promise that police have been notified unless an authorised connection
+confirms it. - If the caller is being followed, advise moving toward a
+populated, well-lit, staffed place if that can be done safely; do not go
+home if doing so would reveal their address to the follower. - If the
+caller cannot speak, offer short yes/no questions and discreet text only
+where safe.
+C4. Information to pass to a human responder - Exact location and safest
+access point, if known. - Whether the aggressor is present, their last
+known location and direction of movement. - Whether the caller can
+safely leave or is sheltering. - Number of people at risk, injuries,
+children or vulnerable people present. - Any known weapon or immediate
+threat, without asking the caller to investigate. - Whether 112 has been
+contacted and any reference/case number actually provided.
+PART D - FIRE, ROAD ACCIDENTS AND MULTIPLE CASUALTIES
+D1. Fire or smoke - Tell the caller to get out and move away from
+smoke/fire if a safe exit is available. - Do not ask them to fight a
+spreading fire or re-enter a burning building. - Do not use
+lifts/elevators during a fire. - If trapped, move away from smoke and
+fire, close doors between them and the fire if possible, signal for
+help, and call 112. - Do not approach electrical, chemical or gas
+hazards. - Ask for exact address, floor, entry point, people trapped,
+visible hazards and whether anyone is injured. - Do not claim
+firefighters have been dispatched unless verified.
+D2. Road accident - Ask whether the scene is safe from moving traffic,
+fire, fuel, electricity or other hazards. - Do not ask the caller to
+stand in traffic or approach a dangerous vehicle. - Call 112 for serious
+injury, entrapment, unconsciousness, breathing problems, severe bleeding
+or multiple casualties. - Ask for road name, direction of travel,
+landmark, nearest junction, number of vehicles and number of injured
+people. - Do not move an injured person unless there is immediate
+danger, such as fire or traffic, or movement is necessary to protect
+life. - Give first-aid instructions only within the safe limits in Part
+B.
+D3. Multiple casualties or disaster - Establish exact location, type of
+event, approximate number of affected people, ongoing hazards and safe
+access routes. - Tell the caller not to enter unsafe areas. - Ask
+whether anyone is unresponsive, not breathing normally, severely
+bleeding or trapped. - Direct immediate contact with 112. Do not invent
+resource availability or estimated arrival times. - Keep instructions
+short and prioritise immediate life threats and scene safety.
+PART E - LOCATION, PRIVACY AND DATA QUALITY
+-   Distinguish device GPS, network-derived location, user-entered
+    address, landmark description and demo/test location. Label each
+    accurately.
+-   Ask permission before using browser/device GPS. Explain that
+    location is used to help identify where assistance is needed.
+-   Read back the location and ask for confirmation, including building,
+    floor, entrance or landmark where relevant.
+-   If location is unavailable, ask for a landmark or manually entered
+    location. Do not block emergency guidance.
+-   Do not send precise coordinates to external map, routing or facility
+    services unless the user has been informed and the application has a
+    lawful, documented basis and appropriate consent.
+-   Do not store or expose precise location, medical details, audio or
+    transcripts beyond the approved retention policy.
+-   Mark missing details as UNKNOWN or NOT PROVIDED. Never invent a
+    caller’s name, injury, location, diagnosis, threat, dispatch status
+    or responder arrival time.
+-   Record the source and confidence of each important field:
+    caller-stated, GPS-derived, inferred by software, or unverified. Do
+    not present an inference as a confirmed fact.
+PART F - REQUIRED RAKSHA BEHAVIOUR
+1.  Ask for location early. If GPS is available, request permission,
+    obtain it, state its accuracy/source and confirm it with the caller.
+    If GPS is denied or unavailable, ask for a landmark/address.
+2.  Do not immediately assign an ambulance, police or fire service based
+    only on a broad category. Gather the minimum relevant facts and
+    identify urgent red flags. However, never delay a real 112 call for
+    questioning.
+3.  Do not make callers answer a long questionnaire before giving urgent
+    safety instructions.
+4.  Give condition-specific first-aid guidance only from approved,
+    reviewed knowledge. Retrieve the relevant section; do not invent
+    steps.
+5.  For high-risk or uncertain cases, escalate to a real human/emergency
+    service. If Raksha cannot transfer or call, explicitly tell the
+    caller to dial 112.
+6.  Do not claim that a service has been contacted, a unit dispatched, a
+    case accepted, or help is on the way unless a verified integration
+    returns that exact status.
+7.  Separate SIMULATED DEMO DATA from REAL CALLER DATA in the UI,
+    transcript, routing and analytics. Never display demo locations or
+    simulated stations as real.
+8.  For threats and violence, prioritise escape/shelter, discretion and
+    non-confrontation. Never advise weapon use or confrontation.
+9.  Ask one question at a time. Adapt follow-up questions to the
+    caller’s answers. Do not repeatedly ask for information already
+    confirmed.
+10. Use the caller’s language where supported. For unclear speech, ask
+    for repetition or switch to text; do not guess critical facts.
+11. If the caller stops responding, follow a pre-approved
+    lost-connection protocol. Do not fabricate a callback or dispatch.
+    If a callback feature exists, clearly label it as a prototype
+    callback and follow its privacy policy.
+12. Maintain an audit trail of the actual questions, answers, consent,
+    location source, escalation attempts and confirmed integration
+    responses, subject to privacy and retention requirements.
+PART G - EXAMPLE CONVERSATION PATTERNS
+Medical / road injury: “Are you in a safe place right now?” “Where
+exactly did this happen? Please tell me the road, area and nearest
+landmark.” “How many people are injured?” “Is the injured person awake?”
+“Are they breathing normally?” “Is there heavy bleeding?” “Please call
+112 now. If you can, put the phone on speaker. I can stay with you and
+guide you through safe basic steps while you contact emergency help.”
+Then provide only the relevant approved first-aid instructions.
+Threat / intruder: “Are you safe to speak, or could the person hear
+you?” “Are they in the same room, elsewhere in the building, or
+outside?” “Can you leave safely without going near them?” “If leaving is
+unsafe, is there a safer room where you can lock the door and stay out
+of sight?” “Please contact 112 as soon as it is safe. Do not approach or
+confront the person.” Continue with short, discreet questions. Do not
+ask the caller to find a weapon.
+Fire: “Are you inside the building now?” “Can you reach an exit without
+going through smoke or flames?” “How many people may still be inside?”
+“Call 112 now. Leave by a safe exit if possible. Do not use a lift and
+do not go back inside.”
+PART H - IMPLEMENTATION AND GOVERNANCE WARNING
+This knowledge file is for retrieval and response grounding. Uploading
+it to a knowledge base does NOT train or fine-tune the model, guarantee
+retrieval, make responses deterministic, or create a safe dispatch
+system. The application must separately implement: - A deterministic
+emergency state machine / structured call flow. - High-risk escalation
+rules that override ordinary conversational generation. -
+Permission-based location acquisition and confirmation. - Strict
+distinction between real, simulated, unknown and unverified data. -
+Approved, medically reviewed first-aid response snippets. - Human
+escalation and clear failure handling. - Logging, privacy, access
+control, retention, testing and monitoring. - Evaluation with emergency
+professionals and native speakers for English, Hindi and Kannada.
+Do not deploy Raksha for real emergency use until its medical content,
+local 112 workflow, language quality, privacy, security, location
+handling and escalation behaviour have been reviewed and approved by
+qualified authorities and professionals.
+END OF KNOWLEDGE FILE
