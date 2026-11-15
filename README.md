@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Raksha: Multilingual Emergency Triage Prototype (Simulation)
 
 > **SIMULATION ONLY. NOT CONNECTED TO REAL EMERGENCY SERVICES.**
@@ -888,3 +889,7 @@ Restart Raksha and, signed in as a responder, open `GET /raksha/evon/health`; it
 `"status": "ok"`. In production mode Raksha refuses a plain `http://` Evon address unless it is on the
 same machine. If the endpoint is unreachable or `RAKSHA_LLM_URL` is empty, Raksha uses its deterministic
 multilingual rules and flags unclear calls for a human.
+=======
+# Raksha_Emergency_Assistant
+An AI Powered Emergency Assistance Agent that helps you connect to the right emergency service even when you cannot speak!
+>>>>>>> 58f97c6786bc3562508fd14b41be5d4d42cab3a9
