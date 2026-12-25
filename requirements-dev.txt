@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8
+# Only for the browser tests in tests/e2e:
+playwright>=1.45

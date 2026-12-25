@@ -1,0 +1,60 @@
+# --- Secrets: NEVER commit -------------------------------------------------
+.env
+*.env
+.env.*
+!.env.example
+Raksha.txt
+*.key
+*.pem
+
+# --- Voice recordings and audio (PII / possible biometric data) ------------
+*.mp3
+*.wav
+*.ogg
+*.flac
+*.m4a
+*.aac
+*.webm
+
+# --- Customer, call-flow and recording data (PII / confidential) -----------
+**/*customer*/
+**/*Customer*/
+**/*flow*/
+**/*Flow*/
+**/*recording*/
+**/*Recording*/
+*.drawio
+*.dtmp
+*.bkp
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Logs -------------------------------------------------------------------
+*.log
+logs/
+
+# --- Python bytecode and virtual environments -------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# --- OS and editor artifacts ------------------------------------------------
+__MACOSX/
+.DS_Store
+._*
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Local persistence spool (unsaved incident writes; may contain incident data) ---
+raksha_pending_writes.jsonl
+*.jsonl.tmp
+
+
+# --- Test output ---
+reports/

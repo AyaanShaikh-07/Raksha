@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raksha Real-Time Dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<style>
+:root {
+  --bg: #0b0e14;
+  --panel: #111622;
+  --panel-2: #161c2a;
+  --panel-3: #1a2234;
+  --ink: #f3f4f6;
+  --muted: #9ca3af;
+  --line: #1f2937;
+  --accent: #3b82f6;
+  --police: #3b82f6;
+  --med: #ef4444;
+  --fire: #f59e0b;
+  --ok: #10b981;
+  --crit: #dc2626;
+  --warn-bg: #2b2110;
+  --warn-ink: #fcd34d;
+  --chip: #182032;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Kannada", sans-serif;
+}
+.banner {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  padding: 6px 16px;
+  font-weight: 600;
+  font-size: 12px;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+.banner small { display: block; font-weight: 400; opacity: .9; }
+.banner .emergency-call-notice { display: block; margin-top: 2px; font-size: 11.5px; }
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px 10px;
+  max-width: 1480px;
+  margin: 0 auto;
+  flex-wrap: wrap;
+}
+header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+header .sub { color: var(--muted); font-size: 12.5px; }
+.nav-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+button, .btn-link {
+  font: inherit;
+  font-size: 12.5px;
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 6px 11px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color .15s, background .15s;
+}
+button:hover, .btn-link:hover { border-color: #374151; background: #1e293b; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.danger { background: var(--crit); border-color: var(--crit); color: #fff; font-weight: 600; }
+
+.wrap { max-width: 1480px; margin: 0 auto; padding: 0 20px 28px; }
+
+/* 1. Header Row & Incident Identification Card */
+.incident-summary-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.25);
+}
+.summary-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+.summary-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.summary-title-group h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.sev-critical, .prio-P0 { background: var(--crit); color: #fff; }
+.sev-high, .prio-P1 { background: var(--fire); color: #111827; }
+.sev-medium, .prio-P2 { background: var(--accent); color: #fff; }
+.sev-low, .prio-P3 { background: var(--ok); color: #052e16; }
+
+/* 3 Overview Column Cards (Summary, Services, Location) */
+.summary-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1.2fr 1.1fr;
+  gap: 12px;
+}
+@media (max-width: 960px) {
+  .summary-grid { grid-template-columns: 1fr; }
+}
+
+.overview-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 11px 13px;
+}
+.overview-card .card-head {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  margin-bottom: 6px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+}
+.overview-card .problem-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 6px;
+}
+
+.fact-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.chip {
+  background: var(--chip);
+  border: 1px solid var(--line);
+  color: #e5e7eb;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.chip.alert {
+  background: #2b1414;
+  border-color: #991b1b;
+  color: #fecaca;
+  font-weight: 600;
+}
+.chip.info {
+  background: #1e293b;
+  border-color: #3b82f6;
+  color: #bfdbfe;
+}
+
+/* Service status grid in overview */
+.services-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.svc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.svc-row .name { font-weight: 600; }
+.svc-tag {
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.tag-confirmed { background: var(--ok); color: #052e16; }
+.tag-dispatched { background: #0284c7; color: #fff; box-shadow: 0 0 6px rgba(2,132,199,.5); }
+.tag-awaiting { background: var(--fire); color: #111827; }
+.tag-recommended { background: var(--accent); color: #fff; }
+.tag-not_required, .tag-not_requested { background: var(--panel-3); color: var(--muted); border: 1px solid var(--line); }
+.tag-declined { background: #374151; color: #d1d5db; border: 1px solid #4b5563; }
+.tag-cancelled { background: var(--crit); color: #fff; }
+
+.dispatch-badge {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.loc-address-text {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 4px;
+  line-height: 1.35;
+}
+.loc-source-pill {
+  display: inline-block;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: #93c5fd;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+/* Interactive Map Container */
+.map-container-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.map-container-card h2 {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+#opsMapWrap { position: relative; }
+#opsMap {
+  width: 100%;
+  height: 540px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0b0e14;
+}
+#opsMapWrap.map-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--bg);
+  padding: 12px;
+  margin: 0;
+  border-radius: 0;
+}
+#opsMapWrap.map-fs #opsMap { height: calc(100vh - 90px); }
+.map-error-box {
+  background: #2b1414;
+  border: 1px solid #7f1d1d;
+  color: #fecaca;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+
+/* Leaflet Dark Styles */
+.leaflet-container { background: #0b0e14; font-family: inherit; }
+.leaflet-control-zoom a {
+  background: var(--panel) !important;
+  color: var(--ink) !important;
+  border-color: var(--line) !important;
+}
+.leaflet-control-zoom a:hover { background: var(--panel-2) !important; }
+.leaflet-control-attribution {
+  background: rgba(11, 14, 20, 0.78) !important;
+  color: var(--muted) !important;
+  font-size: 10px !important;
+}
+.leaflet-control-attribution a { color: #93c5fd !important; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip {
+  background: var(--panel) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line);
+}
+.fac-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #111827;
+  border: 1.5px solid #10b981;
+  font-size: 13px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.5);
+}
+.p0-pulse {
+  animation: p0ring 1.6s infinite;
+}
+@keyframes p0ring {
+  0% { stroke-opacity: 0.95; }
+  50% { stroke-opacity: 0.35; }
+  100% { stroke-opacity: 0.95; }
+}
+
+/* 6. Collapsible sections below the map */
+details.collapsible-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+details.collapsible-card summary {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+details.collapsible-card summary:hover { color: #fff; }
+details.collapsible-card[open] summary { margin-bottom: 12px; }
+
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.inc-list-scroll { max-height: 280px; overflow-y: auto; padding-right: 2px; }
+.inc-item {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: border-color .15s;
+}
+.inc-item:hover, .inc-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+.transcript-box { max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); }
+.transcript-msg { padding: 6px 9px; border-radius: 6px; margin-bottom: 6px; font-size: 12.5px; }
+.transcript-msg.caller { background: var(--chip); }
+.transcript-msg.raksha { background: var(--panel-2); border: 1px solid var(--line); }
+
+input[type=text], input[type=password], select, textarea {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+textarea { width: 100%; min-height: 50px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.muted { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="banner" role="note">Raksha is a prototype and is not connected to real emergency services.
+  <span class="emergency-call-notice" id="emergency-call-notice">{{EMERGENCY_CALL_NOTICE}}</span>
+</div>
+<!-- 1. Header -->
+<header>
+  <div>
+    <h1>Raksha Responder Dashboard</h1>
+    <span class="sub">Raksha Real-Time Dashboard · Incident status &amp; interactive emergency map</span>
+  </div>
+  <div class="nav-bar">
+    <select id="quickIncSelect" aria-label="Select active incident" style="font-weight:600;min-width:220px">
+      <option value="">Select Incident…</option>
+    </select>
+    <button id="btnFullscreen" type="button">⛶ Fullscreen</button>
+    <button id="btnRefresh" type="button">↻ Refresh</button>
+    <a class="btn-link" href="/raksha/">← Caller Screen</a>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="incident-summary-panel" id="responderAuthCard" hidden>
+    <h2 style="margin:0 0 8px;font-size:14px;color:var(--warn-ink)">Responder Sign-In Required</h2>
+    <div class="row">
+      <input type="password" id="respKeyInput" placeholder="Enter Responder Access Key">
+      <button id="btnRespLogin" type="button" class="primary">Sign In</button>
+      <span id="respAuthMsg" class="muted"></span>
+    </div>
+  </section>
+
+  <!-- 1. Current Incident Information Above Map -->
+  <section class="incident-summary-panel" id="topSummaryPanel">
+    <div class="summary-top-row">
+      <div class="summary-title-group">
+        <span class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em">Urgency Level:</span>
+        <span class="badge prio-P0" id="infPrioBadge">P0 · CRITICAL</span>
+        <h2 id="infIncId">Current Incident Information</h2>
+        <span style="font-size:14.5px;color:#e5e7eb;font-weight:600" id="infCategory">–</span>
+      </div>
+      <div class="nav-bar">
+        <button id="btnRespRefreshFacilities" type="button" class="primary">🏥 Refresh OSM Facilities</button>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      <!-- Card A: Problem Reported -->
+      <div class="overview-card">
+        <div class="card-head">
+          <span>Problem Reported</span>
+          <span id="infSituationTag" class="muted" style="display:none">Live turn</span>
+        </div>
+        <div class="problem-title" id="infSituationText">No active incident selected</div>
+      </div>
+
+      <!-- Card B: Service Requested & Status -->
+      <div class="overview-card">
+        <div class="card-head">
+          <span>Service Requested &amp; Status</span>
+          <span id="infRequestedPrimary" class="muted">Primary: None</span>
+        </div>
+        <div class="services-matrix" id="infServicesMatrix">
+          <div class="svc-row">
+            <span class="name">🏥 Ambulance</span>
+            <span class="svc-tag tag-not_required" id="tagMedical">Not Required</span>
+          </div>
+          <div class="svc-row">
+            <span class="name">🚓 Police</span>
+            <span class="svc-tag tag-not_required" id="tagPolice">Not Required</span>
+          </div>
+          <div class="svc-row">
+            <span class="name">🚒 Fire Services</span>
+            <span class="svc-tag tag-not_required" id="tagFire">Not Required</span>
+          </div>
+        </div>
+        <div class="dispatch-badge">
+          <span>Status:</span>
+          <strong id="infDispatchStatus" style="color:#60a5fa">Pending selection</strong>
+        </div>
+      </div>
+
+      <!-- Card C: Reported Location & Source -->
+      <div class="overview-card">
+        <div class="card-head">
+          <span>Reported Location</span>
+          <span id="infLocAcquired" class="muted" style="display:none">Timestamp: –</span>
+        </div>
+        <div class="loc-address-text" id="infLocAddress">Location not yet known</div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
+          <span class="loc-source-pill" id="infLocSource">Source: Unknown</span>
+          <span class="chip" id="infLocCoords" style="font-size:11px">No coordinates</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Verified Nearby OSM Facilities Panel around selected incident coordinates -->
+    <div class="overview-card" id="infFacilitiesCard" style="display:none;margin-top:12px">
+      <div class="card-head">
+        <span>Nearby Verified Facilities (OpenStreetMap)</span>
+        <span id="infFacilitiesStatus" class="muted">Waiting for incident coordinates</span>
+      </div>
+      <div id="infFacilitiesList" class="muted" style="font-size:12px">No coordinates verified yet.</div>
+    </div>
+  </section>
+
+  <!-- 2. Large Full-Width Interactive Map (MapTiler Backdrop Dark) Directly Below -->
+  <section class="map-container-card" id="opsMapWrap">
+    <h2>
+      <span>Interactive Incident &amp; Facility Map · MapTiler Backdrop Dark</span>
+      <span class="row" style="margin:0">
+        <span class="muted" id="mapSyncMeta">Synced with live incidents</span>
+        <button id="btnMapFullscreen" type="button">⛶ Map Fullscreen</button>
+      </span>
+    </h2>
+    <div id="opsMapError" class="map-error-box" hidden></div>
+    <div id="opsMap"></div>
+    <div class="map-legend">
+      <span><span class="dot" style="background:#ef4444"></span>Medical</span>
+      <span><span class="dot" style="background:#3b82f6"></span>Police</span>
+      <span><span class="dot" style="background:#f59e0b"></span>Fire / Hazard</span>
+      <span><span class="dot" style="background:#9ca3af"></span>Other / Unknown</span>
+      <span><span class="dot" style="border:1.5px dashed #60a5fa;background:transparent"></span>GPS Accuracy Circle</span>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const BASE = "/raksha";
+  const MAPTILER_KEY = {{MAPTILER_API_KEY_JSON}};
+  const $ = (id) => document.getElementById(id);
+  let selectedCallId = null;
+  let userSelectedIncident = false;
+  let knownActiveCallIds = new Set();
+  let liveIncidents = [];
+  let storedIncidents = [];
+  let lastCenteredKey = null;
+  const facFetching = {};
+  const facAttemptedCoords = {};
+
+  function formatLocationSource(acc) {
+    const a = acc || {};
+    const st = a.location_precision || a.source_type || a.source || "unknown";
+    if (st === "gps_demo" || (a.source === "gps" && a.is_demo)) {
+      return { text: "GPS (Demo Mysuru)", short: "GPS (Demo)", color: "#34d399" };
+    }
+    if (st === "gps_real" || a.source === "gps") {
+      const m = a.accuracy_m ? `±${Math.round(a.accuracy_m)}m` : "verified";
+      return { text: `GPS (${m})`, short: `GPS (${m})`, color: "#34d399" };
+    }
+    if (st === "address_geocoded") {
+      return { text: "Address-geocoded (OpenStreetMap)", short: "Address-geocoded", color: "#60a5fa" };
+    }
+    if (st === "approximate_area" || st === "approximate_landmark" || a.is_approximate) {
+      return { text: "Approximate (Area / Landmark)", short: "Approximate", color: "#fbbf24" };
+    }
+    if (st === "unverified" || ((a.location_mode === "manual" || a.source === "manual") && !a.lat)) {
+      return { text: "Manual (Unverified, no coordinates)", short: "Unverified", color: "#f87171" };
+    }
+    if (a.location_mode === "manual" || a.source === "manual") {
+      return a.lat
+        ? { text: "Approximate (Manual)", short: "Approximate", color: "#fbbf24" }
+        : { text: "Manual (Unverified, no coordinates)", short: "Unverified", color: "#f87171" };
+    }
+    return { text: `Unknown (${a.source || "pending"})`, short: "Pending", color: "#9ca3af" };
+  }
+
+  function toMs(ts) {
+    if (!ts) return null;
+    const n = Number(ts);
+    if (!n || isNaN(n)) return null;
+    return n > 1e12 ? n : n * 1000;
+  }
+
+  function isActiveSvcStatus(st) {
+    return !!st && !["not_required", "not_requested", "declined", "cancelled"].includes(st);
+  }
+
+  function formatServiceConfirmation(inc) {
+    const svcs = inc.services_summary || {};
+    const parts = [];
+    const declinedNames = [];
+    const cancelledNames = [];
+    for (const key of ["medical", "police", "fire"]) {
+      const s = svcs[key];
+      if (!s) continue;
+      if (s.status === "dispatched") parts.push(`Dispatched (${s.name})`);
+      else if (s.status === "confirmed") parts.push(`Confirmed (${s.name})`);
+      else if (s.status === "awaiting_confirmation") parts.push(`Awaiting Confirmation (${s.name})`);
+      else if (s.status === "recommended") parts.push(`Recommended (${s.name})`);
+      else if (s.status === "cancelled" || s.cancelled) cancelledNames.push(s.name);
+      else if (s.status === "declined" || s.declined) declinedNames.push(s.name);
+    }
+    if (parts.length > 0) return parts.join(", ");
+    if (cancelledNames.length > 0) return `Cancelled (${cancelledNames.join(", ")})`;
+    if (declinedNames.length > 0) return `Declined (${declinedNames.join(", ")})`;
+    return "Not Required";
+  }
+
+  function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+  const fmtEpoch = (sec) => (sec ? new Date(sec * 1000).toLocaleString() : "–");
+
+  async function api(path, body) {
+    const r = await fetch(BASE + path, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) throw new Error(r.status + " " + (await r.text()));
+    return r.json();
+  }
+
+  // Initialize Leaflet + MapTiler Backdrop Dark with resilient fallback
+  let opsMap = null;
+  let opsLayer = null;
+  const markerByCallId = {};
+
+  function showMapError(msg) {
+    const box = $("opsMapError");
+    if (!box) return;
+    box.hidden = false;
+    box.textContent = msg;
+  }
+
+  const darkFallbackUrl = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+  const darkFallbackAttr = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank">CARTO</a>';
+
+  function initMap() {
+    if (!window.L) {
+      showMapError("Leaflet failed to load. Check network access or CSP settings.");
+      return;
+    }
+    opsMap = L.map("opsMap", { zoomControl: true }).setView([12.9716, 77.5946], 7);
+    opsLayer = L.layerGroup().addTo(opsMap);
+
+    let fallbackLoaded = false;
+    function loadDarkFallback(reason) {
+      if (fallbackLoaded) return;
+      fallbackLoaded = true;
+      showMapError(reason + " Displaying dark street map fallback.");
+      const fbLayer = L.tileLayer(darkFallbackUrl, {
+        subdomains: "abcd",
+        maxZoom: 20,
+        attribution: darkFallbackAttr,
+      });
+      fbLayer.addTo(opsMap);
+      setTimeout(() => { if (opsMap) opsMap.invalidateSize(); }, 250);
+    }
+
+    if (!MAPTILER_KEY) {
+      loadDarkFallback("MapTiler API key is missing. Set MAPTILER_API_KEY in .env.");
+    } else {
+      const mtUrl = `https://api.maptiler.com/maps/backdrop-dark/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(MAPTILER_KEY)}`;
+      const mtLayer = L.tileLayer(mtUrl, {
+        tileSize: 256,
+        maxZoom: 20,
+        attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>',
+      });
+      mtLayer.on("tileerror", () => {
+        loadDarkFallback("MapTiler dark tiles failed to load (HTTP 401/403 origin restriction).");
+      });
+      mtLayer.addTo(opsMap);
+    }
+
+    setTimeout(() => { if (opsMap) opsMap.invalidateSize(); }, 200);
+    window.addEventListener("resize", () => { if (opsMap) opsMap.invalidateSize(); });
+  }
+  initMap();
+
+  function catColor(cat, reqSvc, svcs) {
+    const c = (cat || "").toLowerCase();
+    const r = (reqSvc || "").toLowerCase();
+    if (c.includes("med") || c.includes("injur") || c.includes("health") || c.includes("breath") || c.includes("fever")) return "#ef4444";
+    if (c.includes("polic") || c.includes("threat") || c.includes("law") || c.includes("viol")) return "#3b82f6";
+    if (c.includes("fire") || c.includes("burn") || c.includes("gas") || c.includes("hazard")) return "#f59e0b";
+    if (r.includes("amb") || r.includes("hosp") || r.includes("med") || (svcs && svcs.medical && isActiveSvcStatus(svcs.medical.status))) return "#ef4444";
+    if (r.includes("polic") || (svcs && svcs.police && isActiveSvcStatus(svcs.police.status))) return "#3b82f6";
+    if (r.includes("fire") || (svcs && svcs.fire && isActiveSvcStatus(svcs.fire.status))) return "#f59e0b";
+    return "#9ca3af";
+  }
+
+  function renderMapMarkers(incidents) {
+    if (!opsMap || !opsLayer) return;
+    opsLayer.clearLayers();
+    Object.keys(markerByCallId).forEach((k) => delete markerByCallId[k]);
+
+    const bounds = [];
+    [...(incidents || [])].reverse().forEach((inc, idx) => {
+      const acc = inc.location_accuracy || {};
+      let lat = acc.lat;
+      let lng = acc.lng;
+      if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) return;
+
+      const prio = inc.priority_level || "P3";
+      const isCrit = prio === "P0";
+      const color = catColor(inc.category, inc.requested_service, inc.services_summary);
+
+      const circle = L.circleMarker([lat, lng], {
+        radius: isCrit ? 12 : 9,
+        fillColor: color,
+        color: isCrit ? "#ffffff" : color,
+        weight: isCrit ? 2.5 : 1.5,
+        opacity: 0.95,
+        fillOpacity: 0.85,
+        className: isCrit ? "p0-pulse" : "",
+      });
+
+      const problemText = inc.problem_reported || inc.priority_reason || inc.situation || inc.category || "Emergency reported";
+      const reqSvc = inc.requested_service || ((inc.recommended_services && inc.recommended_services[0]) ? `Recommended: ${inc.recommended_services[0].name}` : "None selected");
+      const svcConfirmText = formatServiceConfirmation(inc);
+      const locText = inc.location_address || inc.location || "Location pending";
+      const srcInfo = formatLocationSource(acc);
+      const srcText = srcInfo.short;
+      const tsMs = toMs(inc.location_acquired_at || inc.updated_at || inc.created_at);
+      const tsStr = tsMs ? new Date(tsMs).toLocaleTimeString() : "–";
+
+      const popupHtml = `
+        <div style="font-size:12px;min-width:235px;line-height:1.4">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+            <strong>${esc(inc.category || "Emergency Incident")}</strong>
+            <span class="badge prio-${esc(prio)}">${esc(prio)} · ${esc(inc.priority_label || "Standard")}</span>
+          </div>
+          <div style="margin:2px 0"><span style="color:#9ca3af">Problem:</span> <strong style="color:#fff">${esc(problemText)}</strong></div>
+          <div style="margin:2px 0"><span style="color:#9ca3af">Service:</span> <strong style="color:#e5e7eb">${esc(reqSvc)}</strong></div>
+          <div style="margin:2px 0"><span style="color:#9ca3af">Confirmation:</span> <strong style="color:#fbbf24">${esc(svcConfirmText)}</strong></div>
+          <div style="margin:2px 0"><span style="color:#9ca3af">Location:</span> <span style="color:#e5e7eb">${esc(locText)}</span></div>
+          <div style="margin:2px 0"><span style="color:#9ca3af">Location source:</span> <span style="color:#93c5fd">${esc(srcText)}</span></div>
+          <div style="margin:2px 0"><span style="color:#9ca3af">Timestamp:</span> <span style="color:#d1d5db">${esc(tsStr)}</span></div>
+          <button type="button" style="margin-top:6px;width:100%;padding:4px 8px;font-size:11px" onclick="window.rakshaSelect('${esc(inc.call_id)}')">Select Incident</button>
+        </div>
+      `;
+      circle.bindPopup(popupHtml);
+      circle.addTo(opsLayer);
+      L.marker([lat, lng], {
+        interactive: false,
+        icon: L.divIcon({
+          className: "num-marker-label",
+          html: `<div style="background:#0f172a;color:#fff;border:2px solid #fff;border-radius:999px;width:22px;height:22px;display:grid;place-items:center;font-size:11px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.5)">${idx + 1}</div>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+        }),
+      }).addTo(opsLayer);
+      markerByCallId[inc.call_id] = circle;
+      bounds.push([lat, lng]);
+
+      // GPS accuracy circle
+      if (acc.source === "gps" && acc.accuracy_m && acc.accuracy_m > 0 && acc.accuracy_m < 5000) {
+        L.circle([lat, lng], {
+          radius: acc.accuracy_m,
+          color: "#60a5fa",
+          weight: 1,
+          dashArray: "4, 4",
+          fillColor: "#3b82f6",
+          fillOpacity: 0.08,
+        }).addTo(opsLayer);
+      }
+    });
+
+    // Facility markers intentionally omitted: map displays caller incident locations only.
+    const sel = liveIncidents.find((i) => i.call_id === selectedCallId);
+    const facBounds = [];
+
+    // Auto-pan/fit when selected incident newly acquires coordinates or selection changes
+    const selAcc = sel ? (sel.location_accuracy || {}) : {};
+    if (sel && selAcc.lat != null && selAcc.lng != null && !isNaN(selAcc.lat) && !isNaN(selAcc.lng)) {
+      const cKey = `${sel.call_id}:${Number(selAcc.lat).toFixed(5)}:${Number(selAcc.lng).toFixed(5)}:${facBounds.length > 0 ? "f" : "n"}`;
+      if (cKey !== lastCenteredKey) {
+        lastCenteredKey = cKey;
+        const targetBounds = [[selAcc.lat, selAcc.lng], ...facBounds.slice(0, 6)];
+        try {
+          if (targetBounds.length > 1) {
+            opsMap.fitBounds(targetBounds, { padding: [45, 45], maxZoom: 15 });
+          } else {
+            opsMap.setView([selAcc.lat, selAcc.lng], 15, { animate: true });
+          }
+        } catch (e) {}
+      }
+    } else if (bounds.length > 0 && !lastCenteredKey) {
+      lastCenteredKey = "all";
+      try { opsMap.fitBounds(bounds, { padding: [35, 35], maxZoom: 14 }); } catch (e) {}
+    }
+  }
+
+  window.rakshaSelect = function(callId) {
+    userSelectedIncident = true;
+    selectedCallId = callId;
+    renderIncidentSummary();
+    renderMapMarkers(liveIncidents);
+    const m = markerByCallId[callId];
+    if (m && opsMap) {
+      opsMap.setView(m.getLatLng(), 15, { animate: true });
+      m.openPopup();
+    }
+  };
+
+  function renderIncidentSummary() {
+    const inc = liveIncidents.find((i) => i.call_id === selectedCallId) || liveIncidents[0];
+    if (!inc) {
+      $("infIncId").textContent = "No Active Incidents";
+      $("infPrioBadge").textContent = "P3 · STANDARD";
+      $("infPrioBadge").className = "badge prio-P3";
+      $("infCategory").textContent = "–";
+      $("infSituationText").textContent = "Waiting for caller turns…";
+      $("infLocAddress").textContent = "Location not yet known";
+      $("infLocSource").textContent = "Source: Unknown";
+      $("infLocCoords").textContent = "No coordinates";
+      $("infDispatchStatus").textContent = "Pending";
+      return;
+    }
+
+    selectedCallId = inc.call_id;
+    if ($("quickIncSelect")) $("quickIncSelect").value = inc.call_id;
+
+    // Header & Badges
+    const prio = inc.priority_level || "P0";
+    const prioLabel = inc.priority_label || "Critical";
+    $("infIncId").textContent = "Current Incident Information";
+    $("infCategory").textContent = inc.category || "Emergency";
+    $("infPrioBadge").textContent = `${prio} · ${prioLabel.toUpperCase()}`;
+    $("infPrioBadge").className = `badge prio-${prio}`;
+
+    // Card 1: Problem Reported
+    const orderedIncidents = [...(liveIncidents || [])].reverse();
+    if (orderedIncidents.length >= 1) {
+      $("infSituationText").innerHTML = orderedIncidents.map((item, i) => `<div><strong>${i + 1}.</strong> ${esc(item.problem_reported || item.priority_reason || item.situation || "Emergency Reported")}</div>`).join("");
+    } else {
+      $("infSituationText").textContent = inc.problem_reported || inc.priority_reason || inc.situation || "Emergency Reported";
+    }
+    $("infSituationTag").textContent = `Turn ${inc.turn_count || 1} · ${inc.incident_status || "active"}`;
+
+    // Card 2: Services & Status
+    const svcSum = inc.services_summary || {};
+    $("infRequestedPrimary").textContent = `Primary: ${esc(inc.requested_service || "None")}`;
+
+    function updateSvcTag(elId, key) {
+      const el = $(elId);
+      if (!el) return;
+      const entry = svcSum[key] || {};
+      const st = entry.status || "not_required";
+      const labels = {
+        not_required: entry.cancelled ? "Cancelled" : (entry.declined ? "Declined" : "Not Required"),
+        not_requested: entry.cancelled ? "Cancelled" : (entry.declined ? "Declined" : "Not Required"),
+        recommended: "Recommended",
+        awaiting_confirmation: "Awaiting Confirmation",
+        confirmed: "Confirmed",
+        declined: "Declined",
+        dispatched: "Dispatched",
+        cancelled: "Cancelled",
+      };
+      const classes = {
+        not_required: entry.cancelled ? "tag-cancelled" : (entry.declined ? "tag-declined" : "tag-not_required"),
+        not_requested: entry.cancelled ? "tag-cancelled" : (entry.declined ? "tag-declined" : "tag-not_required"),
+        recommended: "tag-recommended",
+        awaiting_confirmation: "tag-awaiting",
+        confirmed: "tag-confirmed",
+        declined: "tag-declined",
+        dispatched: "tag-dispatched",
+        cancelled: "tag-cancelled",
+      };
+      el.textContent = labels[st] || st;
+      el.className = `svc-tag ${classes[st] || "tag-not_required"}`;
+    }
+    updateSvcTag("tagPolice", "police");
+    updateSvcTag("tagMedical", "medical");
+    updateSvcTag("tagFire", "fire");
+
+    const anyDispatched = Object.values(svcSum).some((s) => s.status === "dispatched" || s.simulated_dispatch);
+    const anyConfirmed = Object.values(svcSum).some((s) => s.status === "confirmed");
+    const anyAwaiting = Object.values(svcSum).some((s) => s.status === "awaiting_confirmation");
+
+    if (anyDispatched) {
+      $("infDispatchStatus").textContent = "Service Dispatched";
+      $("infDispatchStatus").style.color = "#38bdf8";
+    } else if (anyConfirmed) {
+      $("infDispatchStatus").textContent = "Service Confirmed";
+      $("infDispatchStatus").style.color = "#4ade80";
+    } else if (anyAwaiting) {
+      $("infDispatchStatus").textContent = "Awaiting Caller Confirmation";
+      $("infDispatchStatus").style.color = "#fbbf24";
+    } else {
+      $("infDispatchStatus").textContent = "No service confirmed yet";
+      $("infDispatchStatus").style.color = "#9ca3af";
+    }
+
+    // Card 3: Location & Source
+    const acc = inc.location_accuracy || {};
+    const locAddress = inc.location_address || inc.location || "Location not provided";
+    if (orderedIncidents.length >= 1) {
+      $("infLocAddress").innerHTML = orderedIncidents.map((item, i) => {
+        const l = item.location;
+        const acc = item.location_accuracy || {};
+        const a = (typeof l === "string" ? l : (l && (l.formatted_address || l.label))) || acc.label || item.location_label || "Location not yet known";
+        return `<div><strong>${i + 1}.</strong> ${esc(a)}</div>`;
+      }).join("");
+    } else {
+      $("infLocAddress").textContent = locAddress;
+    }
+    const acqMs = toMs(inc.location_acquired_at || inc.updated_at);
+    $("infLocAcquired").textContent = acqMs ? `Acquired: ${new Date(acqMs).toLocaleTimeString()}` : "Timestamp: –";
+
+    const locInfo = formatLocationSource(acc);
+    $("infLocSource").textContent = locInfo.text;
+    $("infLocSource").style.color = locInfo.color;
+
+    if (acc.lat && acc.lng) {
+      $("infLocCoords").textContent = acc.is_approximate
+        ? `~${acc.lat.toFixed(5)}, ${acc.lng.toFixed(5)} (Approx)`
+        : `${acc.lat.toFixed(5)}, ${acc.lng.toFixed(5)}`;
+    } else {
+      $("infLocCoords").textContent = "Coordinates unavailable";
+    }
+
+    // Card D: Nearby Verified OSM Facilities (loading / verified / empty / lookup-failed / pending)
+    const nf = inc.nearby_facilities;
+    const stEl = $("infFacilitiesStatus");
+    const listEl = $("infFacilitiesList");
+    if (!stEl || !listEl) return;
+
+    if (acc.lat == null || acc.lng == null) {
+      stEl.textContent = "Waiting for location";
+      stEl.style.color = "#9ca3af";
+      listEl.innerHTML = '<span class="muted">Facility lookup starts automatically once caller coordinates are verified.</span>';
+      return;
+    }
+
+    const coordKey = `${inc.call_id}:${Number(acc.lat).toFixed(4)}:${Number(acc.lng).toFixed(4)}`;
+    if (facFetching[coordKey]) {
+      stEl.textContent = "Loading…";
+      stEl.style.color = "#60a5fa";
+      listEl.innerHTML = '<span style="color:#93c5fd">Querying OpenStreetMap Overpass around verified coordinates…</span>';
+      return;
+    }
+
+    if (!nf || nf.status === "not_queried") {
+      if (!acc.is_demo && !facAttemptedCoords[coordKey]) {
+        facFetching[coordKey] = true;
+        facAttemptedCoords[coordKey] = true;
+        stEl.textContent = "Loading…";
+        stEl.style.color = "#60a5fa";
+        listEl.innerHTML = '<span style="color:#93c5fd">Querying OpenStreetMap Overpass around verified coordinates…</span>';
+        api(`/call/${inc.call_id}/facilities`, { radius_km: 10.0 })
+          .catch(() => {})
+          .finally(() => {
+            delete facFetching[coordKey];
+            refreshAll();
+          });
+      } else {
+        stEl.textContent = "Not queried";
+        stEl.style.color = "#9ca3af";
+        listEl.innerHTML = '<span class="muted">Click "Refresh OSM Facilities" to query OpenStreetMap around these coordinates.</span>';
+      }
+      return;
+    }
+
+    const rawFacs = Array.isArray(nf.facilities) ? nf.facilities : [];
+    const seen = new Set();
+    const facs = rawFacs.filter((f) => {
+      if (!f || f.simulated) return false;
+      const k = f.osm_id || `${(f.name || "").toLowerCase()}|${f.category || ""}|${Number(f.lat || 0).toFixed(4)}|${Number(f.lng || 0).toFixed(4)}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+
+    if (nf.status === "error" || nf.status === "unavailable") {
+      stEl.textContent = "Lookup failed";
+      stEl.style.color = "#f87171";
+      listEl.innerHTML = `<span style="color:#fca5a5">OpenStreetMap facility lookup failed (${esc(nf.error || nf.error_code || "service unavailable")}). No simulated facilities substituted.</span>`;
+    } else if (facs.length === 0) {
+      stEl.textContent = "0 found in OSM";
+      stEl.style.color = "#fbbf24";
+      listEl.innerHTML = `<span style="color:#fde68a">No verified hospitals, police, or fire stations returned in OpenStreetMap within ${esc(nf.search_radius_km || nf.radius_km || 10)} km.</span>`;
+    } else {
+      const staleLabel = nf.stale ? " · Potentially Outdated" : "";
+      stEl.textContent = `${facs.length} Verified (${nf.source || "OpenStreetMap"})${staleLabel}`;
+      stEl.style.color = nf.stale ? "#fbbf24" : "#34d399";
+      listEl.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:6px">` + facs.slice(0, 12).map((f) => {
+        const ic = f.category === "hospital" ? "🏥" : f.category === "police" ? "🚓" : "🚒";
+        const dStr = f.road_distance_km != null ? `${f.road_distance_km} km road` : (f.straight_line_km != null ? `${f.straight_line_km} km` : "distance unknown");
+        return `<div style="background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-size:12px">
+          <div style="font-weight:600;color:#fff">${ic} ${esc(f.name)}</div>
+          <div style="color:#93c5fd;font-size:11px;margin-top:2px">${esc(f.category || "facility")} · ${esc(dStr)} · ${esc(f.data_source || "OpenStreetMap")}</div>
+          ${f.address ? `<div style="color:#9ca3af;font-size:11px;margin-top:2px">${esc(f.address)}</div>` : ""}
+        </div>`;
+      }).join("") + `</div>`;
+    }
+  }
+
+  function updateQuickSelect() {
+    const sel = $("quickIncSelect");
+    if (!sel) return;
+    const currentVal = selectedCallId;
+    sel.innerHTML = '<option value="">Select Incident…</option>' + liveIncidents.map((i) => `
+      <option value="${esc(i.call_id)}" ${i.call_id === currentVal ? "selected" : ""}>
+        [${esc(i.priority_level || 'P0')}] ${esc(i.category || 'Emergency')}
+      </option>
+    `).join('');
+  }
+
+  async function refreshAll() {
+    try {
+      const data = await api("/incidents");
+      if ($("responderAuthCard")) $("responderAuthCard").hidden = true;
+      liveIncidents = data.incidents || [];
+      if (liveIncidents.length > 0) {
+        const isActive = (i) => (i.turn_count || 0) > 0 || (i.location && i.location.lat != null);
+        const newActive = liveIncidents.find((i) => isActive(i) && !knownActiveCallIds.has(i.call_id));
+        const curInc = liveIncidents.find((i) => i.call_id === selectedCallId);
+        const curHasActivity = curInc && isActive(curInc);
+        if (newActive && !userSelectedIncident) {
+          selectedCallId = newActive.call_id;
+        } else if (!curInc || (!userSelectedIncident && !curHasActivity)) {
+          const best = liveIncidents.find((i) => isActive(i)) || liveIncidents[0];
+          selectedCallId = best.call_id;
+        }
+        liveIncidents.forEach((i) => { if (isActive(i)) knownActiveCallIds.add(i.call_id); });
+      }
+      updateQuickSelect();
+      renderIncidentSummary();
+      renderMapMarkers(liveIncidents);
+    } catch (e) {
+      if (e.message.startsWith("401") && $("responderAuthCard")) {
+        $("responderAuthCard").hidden = false;
+      }
+    }
+  }
+
+  // Event Listeners
+  if ($("quickIncSelect")) {
+    $("quickIncSelect").onchange = (e) => {
+      if (e.target.value) window.rakshaSelect(e.target.value);
+    };
+  }
+
+  if ($("btnFullscreen")) {
+    $("btnFullscreen").onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+    };
+  }
+
+  if ($("btnMapFullscreen")) {
+    $("btnMapFullscreen").onclick = () => {
+      $("opsMapWrap").classList.toggle("map-fs");
+      if (opsMap) opsMap.invalidateSize();
+    };
+  }
+
+  if ($("btnRespRefreshFacilities")) {
+    $("btnRespRefreshFacilities").onclick = async () => {
+      if (!selectedCallId) return;
+      const stEl = $("infFacilitiesStatus");
+      const listEl = $("infFacilitiesList");
+      if (stEl) { stEl.textContent = "Loading…"; stEl.style.color = "#60a5fa"; }
+      if (listEl) { listEl.innerHTML = '<span style="color:#93c5fd">Refreshing OpenStreetMap facilities…</span>'; }
+      try {
+        await api(`/call/${selectedCallId}/facilities`, { radius_km: 10.0, force: true });
+      } catch (e) {
+        if (stEl) { stEl.textContent = "Lookup failed"; stEl.style.color = "#f87171"; }
+        if (listEl) { listEl.innerHTML = `<span style="color:#fca5a5">OpenStreetMap lookup failed: ${esc(e.message || "error")}</span>`; }
+      }
+      await refreshAll();
+    };
+  }
+
+  if ($("btnRefresh")) {
+    $("btnRefresh").onclick = () => { refreshAll(); };
+  }
+
+  if ($("btnRespLogin")) {
+    $("btnRespLogin").onclick = async () => {
+      try {
+        await api("/responder/login", { key: $("respKeyInput").value });
+        $("respKeyInput").value = "";
+        $("respAuthMsg").textContent = "";
+        await refreshAll();
+      } catch (e) {
+        $("respAuthMsg").textContent = e.message || "Sign-in failed.";
+      }
+    };
+  }
+
+  refreshAll();
+  setInterval(refreshAll, 3000);
+})();
+</script>
+<footer id="buildStampFooter" style="text-align:center;font-size:11px;color:#64748b;padding:8px 12px;border-top:1px solid #1e293b;margin-top:8px;">
+  Raksha Responder v2.1.0 · Build a715fca
+</footer>
+</body>
+</html>
